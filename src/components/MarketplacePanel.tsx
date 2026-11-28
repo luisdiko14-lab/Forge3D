@@ -87,7 +87,7 @@ function makeObj(name: string, vertices: number[][], indices: number[]) {
 function downloadText(filename: string, contents: string, mime = "text/plain") {
   const url = URL.createObjectURL(new Blob([contents], { type: mime }));
   const anchor = document.createElement("a"); anchor.href = url; anchor.download = filename; anchor.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function MarketplacePanel({ onOpenModeler }: { onOpenModeler: () => void }) {
@@ -123,21 +123,25 @@ export function MarketplacePanel({ onOpenModeler }: { onOpenModeler: () => void 
   const toggleFavorite = (id: string) => updateStored({ favorites: stored.favorites.includes(id) ? stored.favorites.filter(item => item !== id) : [...stored.favorites, id] });
 
   const importAsset = (asset: Asset) => {
-    const kind: Shape = asset.shape;
-    window.dispatchEvent(new CustomEvent("forge3d:marketplace-import", { detail: { name: asset.name, kind, color: asset.color, roughness: asset.roughness, metalness: asset.metalness } }));
-    setMessage(`Added ${asset.name} to the 3D scene. Switch to the Modeler to edit it.`);
     onOpenModeler();
+    window.setTimeout(() => {
+      window.dispatchEvent(new CustomEvent("forge3d:marketplace-import", { detail: { name: asset.name, kind: asset.shape, color: asset.color, roughness: asset.roughness, metalness: asset.metalness } }));
+    }, 100);
+    setMessage("Adding " + asset.name + " to the 3D scene...");
   };
 
   const installPack = (asset: Asset) => {
     const missing = asset.dependencies.filter(id => !assets.some(item => item.id === id));
-    if (missing.length) { setMessage(`Cannot install pack: missing dependencies ${missing.join(", ")}.`); return; }
-    asset.dependencies.forEach(id => {
-      const dependency = assets.find(item => item.id === id);
-      if (dependency) window.dispatchEvent(new CustomEvent("forge3d:marketplace-import", { detail: { name: dependency.name, kind: dependency.shape, color: dependency.color, roughness: dependency.roughness, metalness: dependency.metalness } }));
-    });
-    importAsset(asset);
-    setMessage(`Installed ${asset.name} and resolved ${asset.dependencies.length} dependencies.`);
+    if (missing.length) { setMessage("Cannot install pack: missing dependencies " + missing.join(", ") + "."); return; }
+    onOpenModeler();
+    window.setTimeout(() => {
+      asset.dependencies.forEach(id => {
+        const dependency = assets.find(item => item.id === id);
+        if (dependency) window.dispatchEvent(new CustomEvent("forge3d:marketplace-import", { detail: { name: dependency.name, kind: dependency.shape, color: dependency.color, roughness: dependency.roughness, metalness: dependency.metalness } }));
+      });
+      window.dispatchEvent(new CustomEvent("forge3d:marketplace-import", { detail: { name: asset.name, kind: asset.shape, color: asset.color, roughness: asset.roughness, metalness: asset.metalness } }));
+    }, 100);
+    setMessage("Installing " + asset.name + " and resolving " + asset.dependencies.length + " dependencies...");
   };
 
   const askAssistant = () => {
@@ -185,7 +189,7 @@ export function MarketplacePanel({ onOpenModeler }: { onOpenModeler: () => void 
   };
 
   const renderCard = (asset: Asset) => (
-    <article className={`market-card ${selectedId === asset.id ? "market-card-selected" : ""}`} key={asset.id} onClick={() => setSelectedId(asset.id)}>
+    <article className={`market-card ${selectedId === asset.id ? "market-card-selected" : ""}`} key={asset.id} draggable onDragStart={event => { event.dataTransfer.setData("application/x-forge3d-asset", JSON.stringify({ name: asset.name, kind: asset.shape, color: asset.color, roughness: asset.roughness, metalness: asset.metalness })); event.dataTransfer.effectAllowed = "copy"; }} onClick={() => setSelectedId(asset.id)}>
       <div className="market-card-art"><AssetPreview asset={asset} /><span className="market-free">FREE</span><button className={`market-heart ${stored.favorites.includes(asset.id) ? "is-favorite" : ""}`} aria-label="Toggle favorite" onClick={event => { event.stopPropagation(); toggleFavorite(asset.id); }}>{stored.favorites.includes(asset.id) ? "♥" : "♡"}</button></div>
       <div className="market-card-body"><div className="market-card-meta"><span>{asset.category}</span><span>★ {asset.rating.toFixed(1)}</span></div><strong>{asset.name}</strong><small>by {asset.author}</small><div className="market-card-footer"><span>{asset.size}</span><button onClick={event => { event.stopPropagation(); asset.category === "Packs" ? installPack(asset) : importAsset(asset); }}>{asset.category === "Packs" ? "Install pack" : "Add to scene"}</button></div></div>
     </article>
