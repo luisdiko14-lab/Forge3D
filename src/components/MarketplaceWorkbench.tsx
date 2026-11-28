@@ -278,7 +278,20 @@ function PreviewMesh({ asset }: { asset: ProAsset }) {
     if(asset.vertices?.length) { const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(asset.vertices.flat(),3)); g.setIndex(asset.indices??[]); g.computeVertexNormals(); return g; }
     return asset.kind==="sphere"?new THREE.SphereGeometry(.8,40,28):asset.kind==="cylinder"?new THREE.CylinderGeometry(.6,.6,1.4,40):asset.kind==="torus"?new THREE.TorusGeometry(.58,.22,24,64):asset.kind==="plane"?new THREE.PlaneGeometry(1.8,1.8):new THREE.BoxGeometry(1.3,1.3,1.3);
   },[asset]);
-  return <mesh geometry={geometry} rotation={[.25,.4,0]}><meshStandardMaterial color={asset.color} roughness={asset.roughness} metalness={asset.metalness}/></mesh>;
+  const [maps,setMaps]=useState<{albedo:THREE.Texture|null;normal:THREE.Texture|null;roughness:THREE.Texture|null}>({albedo:null,normal:null,roughness:null});
+  useEffect(()=>{
+    let active=true;const loaded:THREE.Texture[]=[];const loader=new THREE.TextureLoader();
+    const load=(url?:string,srgb=false)=>new Promise<THREE.Texture|null>(resolve=>{
+      if(!url){resolve(null);return;}
+      loader.load(url,texture=>{texture.wrapS=THREE.RepeatWrapping;texture.wrapT=THREE.RepeatWrapping;texture.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;loaded.push(texture);resolve(texture);},undefined,()=>resolve(null));
+    });
+    void Promise.all([load(asset.textureDataUrl,true),load(asset.normalDataUrl),load(asset.roughnessDataUrl)]).then(([albedo,normal,roughness])=>{
+      if(!active){loaded.forEach(texture=>texture.dispose());return;}
+      setMaps({albedo,normal,roughness});
+    });
+    return()=>{active=false;loaded.forEach(texture=>texture.dispose());};
+  },[asset.textureDataUrl,asset.normalDataUrl,asset.roughnessDataUrl]);
+  return <mesh geometry={geometry} rotation={[.25,.4,0]}><meshStandardMaterial map={maps.albedo} normalMap={maps.normal} roughnessMap={maps.roughness} color={asset.color} roughness={asset.roughness} metalness={asset.metalness}/></mesh>;
 }
 
 export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => void }) {
