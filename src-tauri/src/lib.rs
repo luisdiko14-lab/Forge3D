@@ -1,6 +1,9 @@
 mod commands;
 
-use commands::fs::{create_directory, create_file, delete_path, read_dir_tree, read_text_file, rename_path, write_text_file};
+use commands::fs::{
+    create_directory, create_file, delete_path, read_dir_tree, read_text_file, rename_path,
+    write_text_file,
+};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

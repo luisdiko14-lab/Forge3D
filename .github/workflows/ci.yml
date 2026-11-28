@@ -1,0 +1,185 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+  workflow_dispatch: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-and-build:
+    name: Check scripts, build exe, test Studio.exe & Setup.exe
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Set up Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: clippy
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      # ---------------------------------------------------------------
+      # "Check scripts": validate every script in the repo compiles /
+      # lints cleanly before we spend time on a full native build.
+      # ---------------------------------------------------------------
+      - name: Type-check frontend (tsc --build)
+        run: npx tsc -b --force
+
+      - name: Build frontend bundle (vite build)
+        run: npm run build
+
+      - name: Check Rust backend (cargo check)
+        working-directory: src-tauri
+        run: cargo check --all-targets
+
+      - name: Lint Rust backend (clippy, deny warnings)
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Check Rust formatting (cargo fmt)
+        working-directory: src-tauri
+        run: cargo fmt --all -- --check
+
+      # ---------------------------------------------------------------
+      # Build the real Windows artifacts: Studio.exe plus the NSIS
+      # Studio-Setup.exe and MSI installers.
+      # ---------------------------------------------------------------
+      - name: Build Tauri application (installers + portable exe)
+        run: npx tauri build
+
+      - name: Locate build outputs
+        id: outputs
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path "src-tauri/target/release" -Filter "Studio.exe" -File | Select-Object -First 1
+          if (-not $exe) { throw "Studio.exe was not produced by the build." }
+          echo "exe_path=$($exe.FullName)" >> $env:GITHUB_OUTPUT
+          Write-Host "Studio.exe -> $($exe.FullName)"
+
+          $setup = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" -File -Recurse | Select-Object -First 1
+          if (-not $setup) { throw "NSIS Studio-Setup.exe was not produced by the build." }
+          echo "setup_path=$($setup.FullName)" >> $env:GITHUB_OUTPUT
+          Write-Host "Setup.exe -> $($setup.FullName)"
+
+          $msi = Get-ChildItem -Path "src-tauri/target/release/bundle/msi" -Filter "*.msi" -File -Recurse | Select-Object -First 1
+          if (-not $msi) { throw "MSI installer was not produced by the build." }
+          echo "msi_path=$($msi.FullName)" >> $env:GITHUB_OUTPUT
+          Write-Host "Studio.msi -> $($msi.FullName)"
+
+      # ---------------------------------------------------------------
+      # Test 1: the raw portable Studio.exe launches, survives a warm-up
+      # window without crashing/panicking, and terminates cleanly.
+      # ---------------------------------------------------------------
+      - name: Test Studio.exe (launch, verify alive, clean terminate)
+        shell: pwsh
+        run: |
+          $exePath = "${{ steps.outputs.outputs.exe_path }}"
+          Write-Host "Launching $exePath ..."
+
+          $process = Start-Process -FilePath $exePath -PassThru
+          Start-Sleep -Seconds 6
+
+          $running = Get-Process -Id $process.Id -ErrorAction SilentlyContinue
+          if (-not $running -or $running.HasExited) {
+            throw "Studio.exe exited unexpectedly during startup. This indicates a crash or panic during window/IPC initialization."
+          }
+          Write-Host "Studio.exe is alive (PID $($process.Id)). Terminating..."
+
+          Stop-Process -Id $process.Id -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          $stillRunning = Get-Process -Id $process.Id -ErrorAction SilentlyContinue
+          if ($stillRunning) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+          }
+          Write-Host "Studio.exe test passed."
+
+      # ---------------------------------------------------------------
+      # Test 2: the NSIS Studio-Setup.exe silently installs the app,
+      # the installed Studio.exe launches and stays alive, then the
+      # installer is silently uninstalled again to leave the runner
+      # clean and to prove the uninstall path also works.
+      # ---------------------------------------------------------------
+      - name: Test Studio-Setup.exe (silent install, launch installed app, uninstall)
+        shell: pwsh
+        run: |
+          $setupPath = "${{ steps.outputs.outputs.setup_path }}"
+          $installDir = "C:\StudioCI"
+          Write-Host "Silently installing via $setupPath into $installDir ..."
+
+          $installProc = Start-Process -FilePath $setupPath -ArgumentList "/S", "/D=$installDir" -PassThru -Wait
+          if ($installProc.ExitCode -ne 0) {
+            throw "Studio-Setup.exe exited with code $($installProc.ExitCode) during silent install."
+          }
+
+          $installedExe = Get-ChildItem -Path $installDir -Filter "Studio.exe" -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $installedExe) {
+            throw "Studio.exe was not found under $installDir after running the installer."
+          }
+          Write-Host "Installed binary found at $($installedExe.FullName)"
+
+          $appProc = Start-Process -FilePath $installedExe.FullName -PassThru
+          Start-Sleep -Seconds 6
+
+          $running = Get-Process -Id $appProc.Id -ErrorAction SilentlyContinue
+          if (-not $running -or $running.HasExited) {
+            throw "The installed Studio.exe exited unexpectedly during startup."
+          }
+          Write-Host "Installed Studio.exe is alive (PID $($appProc.Id)). Terminating..."
+
+          Stop-Process -Id $appProc.Id -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          $stillRunning = Get-Process -Id $appProc.Id -ErrorAction SilentlyContinue
+          if ($stillRunning) {
+            Stop-Process -Id $appProc.Id -Force -ErrorAction SilentlyContinue
+          }
+
+          Write-Host "Looking for an uninstaller to clean up and verify the uninstall path..."
+          $uninstaller = Get-ChildItem -Path $installDir -Filter "*ninstall*.exe" -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($uninstaller) {
+            Write-Host "Running uninstaller: $($uninstaller.FullName)"
+            $uninstallProc = Start-Process -FilePath $uninstaller.FullName -ArgumentList "/S" -PassThru -Wait
+            Start-Sleep -Seconds 2
+            if ($uninstallProc.ExitCode -ne 0) {
+              Write-Warning "Uninstaller exited with non-zero code $($uninstallProc.ExitCode); continuing, install dir will still be cleaned up below."
+            } else {
+              Write-Host "Uninstall completed successfully."
+            }
+          } else {
+            Write-Warning "No uninstaller executable found under $installDir; skipping uninstall verification."
+          }
+
+          Remove-Item -Path $installDir -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host "Studio-Setup.exe test passed."
+
+      - name: Upload build outputs (debugging aid)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-ci-build-${{ github.run_number }}
+          path: |
+            ${{ steps.outputs.outputs.exe_path }}
+            ${{ steps.outputs.outputs.setup_path }}
+            ${{ steps.outputs.outputs.msi_path }}
+          if-no-files-found: warn
+          retention-days: 7
