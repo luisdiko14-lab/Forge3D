@@ -484,3 +484,51 @@
   .modeler-inspector { width: 190px; flex-basis: 190px; }
 }
 @media (max-width: 620px) { .modeler-inspector { width: 155px; flex-basis: 155px; } }
+
+/* Gemini AI assistant */
+.assistant-panel { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; background: radial-gradient(ellipse at 70% 0%, rgba(128,104,220,.08), transparent 38%), #0b0d12; }
+.assistant-header { display: flex; min-height: 54px; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,.07); background: rgba(19,22,32,.88); padding: 0 18px; }
+.assistant-brand { display: flex; align-items: center; gap: 10px; }
+.assistant-brand > span { display: grid; width: 31px; height: 31px; place-items: center; border: 1px solid rgba(167,139,250,.24); border-radius: 9px; background: rgba(167,139,250,.1); color: #c4a9ff; font-size: 19px; }
+.assistant-brand strong { display: block; color: #e6e8f3; font-size: 12px; }
+.assistant-brand small { display: block; margin-top: 2px; color: #777f98; font-size: 8px; letter-spacing: .15em; }
+.assistant-connected,.assistant-disconnected { display: flex; align-items: center; gap: 7px; color: #8bd9a8; font-size: 8px; font-weight: 700; letter-spacing: .1em; }
+.assistant-disconnected { color: #e4b87b; }
+.assistant-connected i,.assistant-disconnected i { width: 6px; height: 6px; border-radius: 50%; background: #79dba0; box-shadow: 0 0 8px rgba(121,219,160,.5); }
+.assistant-disconnected i { background: #e4b87b; box-shadow: 0 0 8px rgba(228,184,123,.35); }
+.assistant-setup { width: min(510px, calc(100% - 36px)); margin: auto; border: 1px solid rgba(255,255,255,.08); border-radius: 13px; background: linear-gradient(145deg, rgba(29,31,46,.94), rgba(16,18,27,.96)); padding: 27px; box-shadow: 0 18px 55px rgba(0,0,0,.22); }
+.assistant-setup-icon { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid rgba(167,139,250,.25); border-radius: 12px; background: rgba(167,139,250,.1); color: #c6a8ff; font-size: 24px; }
+.assistant-setup h2 { margin-top: 17px; color: #e9eaf4; font-size: 19px; font-weight: 650; }
+.assistant-setup p { margin-top: 7px; color: #939bb0; font-size: 11px; line-height: 1.7; }
+.assistant-key-row { display: flex; gap: 8px; margin-top: 17px; }
+.assistant-key-row input { min-width: 0; flex: 1; border: 1px solid rgba(255,255,255,.1); border-radius: 7px; outline: none; background: rgba(0,0,0,.25); padding: 10px; color: #e2e8f8; font-size: 11px; }
+.assistant-key-row input:focus { border-color: rgba(167,139,250,.5); }
+.assistant-key-row button,.assistant-composer-footer button { border: 1px solid rgba(167,139,250,.28); border-radius: 7px; background: rgba(144,112,220,.19); padding: 0 13px; color: #e1d5ff; font-size: 10px; font-weight: 650; }
+.assistant-key-row button:disabled,.assistant-composer-footer button:disabled { cursor: not-allowed; opacity: .4; }
+.assistant-setup a { display: inline-block; margin-top: 12px; color: #a99be6; font-size: 10px; text-decoration: none; }
+.assistant-model-row { display: flex; min-height: 45px; align-items: center; gap: 10px; border-bottom: 1px solid rgba(255,255,255,.055); padding: 0 16px; }
+.assistant-model-row label { color: #737f98; font-size: 8px; font-weight: 750; letter-spacing: .13em; }
+.assistant-model-row select { max-width: 260px; border: 1px solid rgba(255,255,255,.08); border-radius: 6px; outline: none; background: #171b27; padding: 6px 9px; color: #cbd3e8; font-size: 10px; }
+.assistant-model-row button { margin-left: auto; color: #8792ad; font-size: 9px; }
+.assistant-quick-actions { display: flex; flex-wrap: wrap; gap: 7px; border-bottom: 1px solid rgba(255,255,255,.05); padding: 9px 16px; }
+.assistant-quick-actions button { border: 1px solid rgba(167,139,250,.15); border-radius: 6px; background: rgba(167,139,250,.055); padding: 6px 9px; color: #b9a8e8; font-size: 9px; }
+.assistant-quick-actions button:disabled { cursor: not-allowed; opacity: .35; }
+.assistant-messages { width: min(900px, 100%); min-height: 0; flex: 1; overflow-y: auto; align-self: center; padding: 22px clamp(16px, 4vw, 40px); }
+.assistant-welcome { display: flex; min-height: 100%; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.assistant-welcome > span { color: #b69bff; font-size: 35px; }
+.assistant-welcome h2 { margin-top: 12px; color: #e1e5f2; font-size: 19px; font-weight: 600; }
+.assistant-welcome p { max-width: 390px; margin-top: 7px; color: #818ba2; font-size: 11px; line-height: 1.7; }
+.assistant-message { margin: 0 0 19px; border: 1px solid rgba(255,255,255,.055); border-radius: 9px; background: rgba(255,255,255,.025); padding: 12px 14px; }
+.assistant-message-user { border-color: rgba(122,147,255,.13); background: rgba(105,128,225,.055); }
+.assistant-message-role { margin-bottom: 8px; color: #a99ae4; font-size: 8px; font-weight: 750; letter-spacing: .14em; }
+.assistant-message-user .assistant-message-role { color: #91a9ed; }
+.assistant-message-content { color: #c4cbdd; font-size: 11px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.assistant-composer { width: min(900px, calc(100% - 32px)); align-self: center; margin-bottom: 16px; border: 1px solid rgba(255,255,255,.1); border-radius: 10px; background: rgba(24,27,39,.94); padding: 10px; box-shadow: 0 10px 35px rgba(0,0,0,.2); }
+.assistant-composer textarea { display: block; width: 100%; resize: vertical; border: 0; outline: none; background: transparent; padding: 4px; color: #e2e7f5; font-size: 11px; line-height: 1.6; }
+.assistant-composer textarea::placeholder { color: #737d94; }
+.assistant-composer-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; }
+.assistant-composer-footer span { color: #69748c; font-size: 8px; }
+.assistant-composer-footer button { min-height: 28px; }
+.assistant-selection-chip { margin-bottom: 7px; color: #a99ae4; font-size: 9px; }
+.assistant-notice { border-top: 1px solid rgba(255,255,255,.06); background: rgba(111,78,58,.1); padding: 8px 14px; color: #e1b78f; font-size: 10px; line-height: 1.5; }
+@media (max-width: 650px) { .assistant-setup { padding: 19px; } .assistant-key-row { flex-direction: column; } .assistant-key-row button { min-height: 34px; } }
