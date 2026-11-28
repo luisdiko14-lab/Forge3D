@@ -100,7 +100,7 @@ function TerminalView({ tab, active }: TerminalViewProps) {
     });
 
     const resize = () => {
-      if (!active || disposed || host.clientWidth === 0 || host.clientHeight === 0) return;
+      if (disposed || host.clientWidth === 0 || host.clientHeight === 0) return;
       try {
         fit.fit();
         void invoke("resize_terminal", {
