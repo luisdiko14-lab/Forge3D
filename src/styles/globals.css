@@ -431,3 +431,56 @@
   .sdk-heading { flex-direction: column; }
   .sdk-footer { flex-direction: column; }
 }
+
+/* Integrated 3D modeling workspace */
+.modeler { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; background: #0b0e15; }
+.modeler-toolbar {
+  display: flex; min-height: 54px; align-items: center; justify-content: space-between;
+  gap: 12px; border-bottom: 1px solid rgba(255,255,255,.075); background: rgba(19,22,32,.94); padding: 0 15px;
+}
+.modeler-title { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; }
+.modeler-title-icon { display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid rgba(133,154,255,.22); border-radius: 8px; background: rgba(133,154,255,.1); color: #aebeff; font-size: 19px; }
+.modeler-title strong { display: block; color: #e5e9f5; font-size: 12px; }
+.modeler-title small { display: block; margin-top: 2px; color: #68738c; font-size: 8px; letter-spacing: .16em; }
+.modeler-tools { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 7px; overflow-x: auto; }
+.modeler-group { display: flex; flex: 0 0 auto; gap: 3px; border: 1px solid rgba(255,255,255,.07); border-radius: 7px; background: rgba(0,0,0,.18); padding: 3px; }
+.modeler-tools button { flex: 0 0 auto; border: 1px solid transparent; border-radius: 5px; padding: 6px 8px; color: #a2abc0; font-size: 10px; white-space: nowrap; transition: .15s ease; }
+.modeler-tools button:hover:not(:disabled) { background: rgba(255,255,255,.07); color: #fff; }
+.modeler-tools button.active { border-color: rgba(137,157,255,.2); background: rgba(118,140,255,.15); color: #cbd5ff; }
+.modeler-tools button:disabled { cursor: wait; opacity: .45; }
+.modeler-tools button.modeler-export { border-color: rgba(112,215,160,.18); background: rgba(112,215,160,.1); color: #a5e9bd; }
+.modeler-workspace { display: flex; min-height: 0; flex: 1; }
+.modeler-viewport { position: relative; min-width: 0; flex: 1; background: #0b1019; }
+.modeler-viewport canvas { display: block; }
+.modeler-viewport-label { position: absolute; top: 13px; left: 15px; display: flex; align-items: center; gap: 7px; color: #77839b; font-size: 8px; font-weight: 700; letter-spacing: .13em; pointer-events: none; }
+.modeler-viewport-label span:not(.live-dot) { color: #47536b; }
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: #70d7a0; box-shadow: 0 0 9px rgba(112,215,160,.6); }
+.modeler-empty { position: absolute; top: 50%; left: 50%; display: flex; width: min(290px, 80%); transform: translate(-50%,-50%); flex-direction: column; align-items: center; gap: 7px; color: #74809a; text-align: center; pointer-events: none; }
+.modeler-empty div { color: #8da3ff; font-size: 34px; }
+.modeler-empty strong { color: #c4cce0; font-size: 13px; }
+.modeler-empty span { font-size: 10px; line-height: 1.6; }
+.modeler-inspector { display: flex; width: 235px; flex: 0 0 235px; flex-direction: column; overflow-y: auto; border-left: 1px solid rgba(255,255,255,.07); background: #11141d; }
+.modeler-panel-heading { display: flex; min-height: 37px; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,.06); padding: 0 12px; color: #8792ab; font-size: 9px; font-weight: 750; letter-spacing: .12em; }
+.modeler-panel-heading span { display: grid; min-width: 18px; height: 18px; place-items: center; border-radius: 5px; background: rgba(255,255,255,.06); color: #aeb9d0; font-size: 9px; }
+.modeler-object-list { padding: 7px; }
+.modeler-object { display: flex; width: 100%; align-items: center; gap: 8px; border: 1px solid transparent; border-radius: 5px; padding: 7px; color: #aeb7ca; text-align: left; font-size: 10px; }
+.modeler-object:hover { background: rgba(255,255,255,.045); }
+.modeler-object.selected { border-color: rgba(139,156,255,.17); background: rgba(139,156,255,.1); color: #d7dfff; }
+.modeler-object-glyph { width: 15px; color: #9aabf7; text-align: center; font-size: 14px; }
+.modeler-object-type { margin-left: auto; color: #68738a; font-size: 8px; }
+.modeler-inspector-empty { padding: 13px; color: #69748b; font-size: 10px; line-height: 1.6; }
+.modeler-inspector-details { display: flex; flex-direction: column; gap: 7px; padding: 12px; }
+.modeler-inspector-details strong { margin-bottom: 4px; color: #d9e0f2; font-size: 11px; }
+.modeler-inspector-details label { color: #7d89a2; font-size: 9px; }
+.modeler-inspector-details span { border: 1px solid rgba(255,255,255,.055); border-radius: 5px; background: rgba(0,0,0,.16); padding: 6px 7px; color: #b8c5e5; font-family: "Cascadia Code", Consolas, monospace; font-size: 9px; }
+.modeler-delete { margin-top: 9px; border: 1px solid rgba(255,110,130,.18); border-radius: 6px; background: rgba(255,110,130,.07); padding: 7px; color: #f19aa5; font-size: 10px; }
+.modeler-delete:hover { background: rgba(255,110,130,.14); }
+.modeler-status { display: flex; min-height: 25px; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid rgba(255,255,255,.06); background: #10131b; padding: 0 11px; color: #748099; font-size: 9px; }
+.modeler-status span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modeler-status span:last-child { flex: 0 0 auto; color: #7d8db2; font-size: 8px; letter-spacing: .07em; }
+@media (max-width: 850px) {
+  .modeler-toolbar { align-items: flex-start; flex-direction: column; padding: 9px 10px; }
+  .modeler-tools { width: 100%; justify-content: flex-start; }
+  .modeler-inspector { width: 190px; flex-basis: 190px; }
+}
+@media (max-width: 620px) { .modeler-inspector { width: 155px; flex-basis: 155px; } }
