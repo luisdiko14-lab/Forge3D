@@ -5,11 +5,13 @@ use commands::fs::{
     write_text_file,
 };
 use commands::terminal::{close_terminal, resize_terminal, spawn_terminal, write_terminal, TerminalManager};
+use commands::sdk::{install_sdk, SdkManager};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(TerminalManager::default())
+        .manage(SdkManager::default())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             read_dir_tree,
@@ -23,6 +25,7 @@ pub fn run() {
             write_terminal,
             resize_terminal,
             close_terminal,
+            install_sdk,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Studio application");
