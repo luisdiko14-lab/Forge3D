@@ -131,7 +131,23 @@ export function ModelerPanel() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("Create a primitive or import an existing mesh.");
 
-  useEffect(() => {\n    const handleMarketplaceImport = (event: Event) => {\n      const detail = (event as CustomEvent<{ name: string; kind: Exclude<PrimitiveKind, "imported">; color?: string; roughness?: number; metalness?: number }>).detail;\n      if (!detail?.name || !detail.kind) return;\n      const data = geometryData(detail.kind);\n      const item: ModelObject = { id: crypto.randomUUID(), name: detail.name, kind: detail.kind, ...data, position: [0, 0.5, 0], rotation: [0, 0, 0], scale: [1, 1, 1], color: detail.color, roughness: detail.roughness, metalness: detail.metalness };\n      setObjects(current => [...current, item]);\n      setSelectedId(item.id);\n      setMessage("Added " + detail.name + " from the Asset Marketplace.");\n    };\n    window.addEventListener("forge3d:marketplace-import", handleMarketplaceImport);\n    return () => window.removeEventListener("forge3d:marketplace-import", handleMarketplaceImport);\n  }, []);
+  useEffect(() => {
+    const handleMarketplaceImport = (event: Event) => {
+      const detail = (event as CustomEvent<{ name: string; kind: Exclude<PrimitiveKind, "imported">; color?: string; roughness?: number; metalness?: number }>).detail;
+      if (!detail?.name || !detail.kind) return;
+      const data = geometryData(detail.kind);
+      const item: ModelObject = {
+        id: crypto.randomUUID(), name: detail.name, kind: detail.kind, ...data,
+        position: [0, 0.5, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
+        color: detail.color, roughness: detail.roughness, metalness: detail.metalness,
+      };
+      setObjects(current => [...current, item]);
+      setSelectedId(item.id);
+      setMessage("Added " + detail.name + " from the Asset Marketplace.");
+    };
+    window.addEventListener("forge3d:marketplace-import", handleMarketplaceImport);
+    return () => window.removeEventListener("forge3d:marketplace-import", handleMarketplaceImport);
+  }, []);
 
   const addPrimitive = (kind: Exclude<PrimitiveKind, "imported">) => {
     const data = geometryData(kind);
