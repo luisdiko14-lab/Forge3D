@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { Grid, OrbitControls, TransformControls } from "@react-three/drei";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
@@ -20,6 +20,9 @@ interface ModelObject {
   color?: string;
   roughness?: number;
   metalness?: number;
+  textureDataUrl?: string;
+  normalDataUrl?: string;
+  roughnessDataUrl?: string;
 }
 interface MeshAsset {
   name: string;
@@ -74,6 +77,25 @@ function ModelMesh({
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
   const geometry = useMemo(() => createGeometry(item), [item.vertices, item.indices]);
+  const [maps, setMaps] = useState<{ color: THREE.Texture | null; normal: THREE.Texture | null; roughness: THREE.Texture | null }>({ color: null, normal: null, roughness: null });
+  useEffect(() => {
+    let active = true;
+    const loaded: THREE.Texture[] = [];
+    const loader = new THREE.TextureLoader();
+    const loadMap = (source?: string, srgb = false) => new Promise<THREE.Texture | null>((resolve) => {
+      if (!source) { resolve(null); return; }
+      loader.load(source, texture => {
+        texture.wrapS = THREE.RepeatWrapping; texture.wrapT = THREE.RepeatWrapping;
+        texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        loaded.push(texture); resolve(texture);
+      }, undefined, () => resolve(null));
+    });
+    void Promise.all([loadMap(item.textureDataUrl, true), loadMap(item.normalDataUrl), loadMap(item.roughnessDataUrl)]).then(([color, normal, roughness]) => {
+      if (!active) { loaded.forEach(texture => texture.dispose()); return; }
+      setMaps({ color, normal, roughness });
+    });
+    return () => { active = false; loaded.forEach(texture => texture.dispose()); };
+  }, [item.textureDataUrl, item.normalDataUrl, item.roughnessDataUrl]);
   const mesh = (
     <mesh
       ref={meshRef}
@@ -83,7 +105,7 @@ function ModelMesh({
       scale={item.scale}
       onClick={(event) => { event.stopPropagation(); onSelect(); }}
     >
-      <meshStandardMaterial color={selected ? "#8da5ff" : (item.color ?? "#7a8fe0")} metalness={item.metalness ?? 0.28} roughness={item.roughness ?? 0.38} wireframe={wireframe} />
+      <meshStandardMaterial map={maps.color} normalMap={maps.normal} roughnessMap={maps.roughness} color={item.color ?? "#7a8fe0"} metalness={item.metalness ?? 0.28} roughness={item.roughness ?? 0.38} wireframe={wireframe} />
     </mesh>
   );
   if (!selected) return mesh;
@@ -123,6 +145,25 @@ function transformedMeshData(objects: ModelObject[]) {
   return { vertices, indices };
 }
 
+function SceneEnvironment({ dataUrl }: { dataUrl: string }) {
+  const { scene } = useThree();
+  useEffect(() => {
+    if (!dataUrl) return;
+    let active=true;let loaded:THREE.Texture|null=null;
+    new THREE.TextureLoader().load(dataUrl,texture=>{
+      if(!active){texture.dispose();return;}
+      texture.mapping=THREE.EquirectangularReflectionMapping;
+      texture.colorSpace=THREE.SRGBColorSpace;
+      loaded=texture;scene.environment=texture;scene.background=texture;
+    },undefined,error=>console.warn("Could not load Forge3D environment map",error));
+    return()=>{
+      active=false;
+      if(loaded){if(scene.environment===loaded)scene.environment=null;if(scene.background===loaded)scene.background=new THREE.Color("#0b1019");loaded.dispose();}
+    };
+  },[dataUrl,scene]);
+  return null;
+}
+
 export function ModelerPanel() {
   const [objects, setObjects] = useState<ModelObject[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -130,24 +171,69 @@ export function ModelerPanel() {
   const [wireframe, setWireframe] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("Create a primitive or import an existing mesh.");
+  const [environmentDataUrl,setEnvironmentDataUrl]=useState("");
 
   useEffect(() => {
-    const handleMarketplaceImport = (event: Event) => {
-      const detail = (event as CustomEvent<{ name: string; kind: Exclude<PrimitiveKind, "imported">; color?: string; roughness?: number; metalness?: number }>).detail;
+    type ImportDetail = { name: string; kind: PrimitiveKind; vertices?: number[][]; indices?: number[]; color?: string; roughness?: number; metalness?: number; textureDataUrl?: string; normalDataUrl?: string; roughnessDataUrl?: string };
+    const importAsset = (event: Event) => {
+      const detail = (event as CustomEvent<ImportDetail>).detail;
       if (!detail?.name || !detail.kind) return;
-      const data = geometryData(detail.kind);
+      const geometry = detail.kind === "imported" && detail.vertices?.length
+        ? { vertices: detail.vertices, indices: detail.indices ?? [] }
+        : detail.kind !== "imported" ? geometryData(detail.kind) : null;
+      if (!geometry) { setMessage("The marketplace mesh has no geometry."); return; }
       const item: ModelObject = {
-        id: crypto.randomUUID(), name: detail.name, kind: detail.kind, ...data,
-        position: [0, 0.5, 0], rotation: [0, 0, 0], scale: [1, 1, 1],
+        id: crypto.randomUUID(), name: detail.name, kind: detail.kind, ...geometry,
+        position: [0,.5,0], rotation: [0,0,0], scale: [1,1,1],
         color: detail.color, roughness: detail.roughness, metalness: detail.metalness,
+        textureDataUrl: detail.textureDataUrl, normalDataUrl: detail.normalDataUrl, roughnessDataUrl: detail.roughnessDataUrl,
       };
-      setObjects(current => [...current, item]);
-      setSelectedId(item.id);
-      setMessage("Added " + detail.name + " from the Asset Marketplace.");
+      setObjects(current => [...current,item]); setSelectedId(item.id);
+      setMessage("Added "+detail.name+" from the Asset Marketplace.");
     };
-    window.addEventListener("forge3d:marketplace-import", handleMarketplaceImport);
-    return () => window.removeEventListener("forge3d:marketplace-import", handleMarketplaceImport);
-  }, []);
+    const applyMaterial = (event: Event) => {
+      const detail=(event as CustomEvent<{name:string;color:string;roughness:number;metalness:number}>).detail;
+      if(!selectedId||!detail){setMessage("Select a scene object before applying a material.");return;}
+      setObjects(current=>current.map(item=>item.id===selectedId?{...item,color:detail.color,roughness:detail.roughness,metalness:detail.metalness,textureDataUrl:undefined,normalDataUrl:undefined,roughnessDataUrl:undefined}:item));
+      setMessage("Applied PBR material "+detail.name+".");
+    };
+    const applyTexture = (event: Event) => {
+      const detail=(event as CustomEvent<{name:string;textureDataUrl?:string;normalDataUrl?:string;roughnessDataUrl?:string}>).detail;
+      if(!selectedId||!detail?.textureDataUrl){setMessage("Select an object and provide an albedo map first.");return;}
+      setObjects(current=>current.map(item=>item.id===selectedId?{...item,textureDataUrl:detail.textureDataUrl,normalDataUrl:detail.normalDataUrl,roughnessDataUrl:detail.roughnessDataUrl}:item));
+      setMessage("Applied albedo, normal and roughness maps from "+detail.name+".");
+    };
+    const applyHdri = (event: Event) => {
+      const detail=(event as CustomEvent<{name:string;dataUrl:string}>).detail;
+      if(detail?.dataUrl){setEnvironmentDataUrl(detail.dataUrl);setMessage("Applied "+detail.name+" to scene reflections and background.");}
+    };
+    const applyTemplate = (event: Event) => {
+      const detail=(event as CustomEvent<{name:string;objects:Array<{name:string;kind:PrimitiveKind;vertices:number[][];indices:number[];position:number[];rotation:number[];scale?:number[];color?:string;roughness?:number;metalness?:number}>;environmentDataUrl?:string}>).detail;
+      if(!detail?.objects?.length)return;
+      const created:ModelObject[]=detail.objects.map(object=>({
+        id:crypto.randomUUID(),name:object.name,kind:object.kind,vertices:object.vertices,indices:object.indices,
+        position:[object.position[0]??0,object.position[1]??0,object.position[2]??0],
+        rotation:[object.rotation[0]??0,object.rotation[1]??0,object.rotation[2]??0],
+        scale:[object.scale?.[0]??1,object.scale?.[1]??1,object.scale?.[2]??1],
+        color:object.color,roughness:object.roughness,metalness:object.metalness,
+      }));
+      setObjects(current=>[...current,...created]);setSelectedId(created[created.length-1].id);
+      if(detail.environmentDataUrl)setEnvironmentDataUrl(detail.environmentDataUrl);
+      setMessage("Created "+detail.name+" with "+created.length+" objects.");
+    };
+    window.addEventListener("forge3d:marketplace-import",importAsset);
+    window.addEventListener("forge3d:marketplace-apply-material",applyMaterial);
+    window.addEventListener("forge3d:marketplace-apply-texture",applyTexture);
+    window.addEventListener("forge3d:marketplace-apply-hdri",applyHdri);
+    window.addEventListener("forge3d:marketplace-template",applyTemplate);
+    return()=>{
+      window.removeEventListener("forge3d:marketplace-import",importAsset);
+      window.removeEventListener("forge3d:marketplace-apply-material",applyMaterial);
+      window.removeEventListener("forge3d:marketplace-apply-texture",applyTexture);
+      window.removeEventListener("forge3d:marketplace-apply-hdri",applyHdri);
+      window.removeEventListener("forge3d:marketplace-template",applyTemplate);
+    };
+  },[selectedId]);
 
   const addPrimitive = (kind: Exclude<PrimitiveKind, "imported">) => {
     const data = geometryData(kind);
@@ -208,21 +294,35 @@ export function ModelerPanel() {
       const extension = path.split(".").pop()?.toLowerCase();
       if (extension === "glb") {
         const scene = new THREE.Scene();
+        const loader = new THREE.TextureLoader();
+        const loadMap = (source?: string, color = false) => new Promise<THREE.Texture | null>((resolve) => {
+          if (!source) { resolve(null); return; }
+          loader.load(source, texture => { texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace; resolve(texture); }, undefined, () => resolve(null));
+        });
+        const exportTextures: THREE.Texture[] = [];
         for (const item of objects) {
-          const mesh = new THREE.Mesh(createGeometry(item), new THREE.MeshStandardMaterial({ color: item.color ?? "#8da5ff", metalness: item.metalness ?? 0.2, roughness: item.roughness ?? 0.45 }));
-          mesh.position.set(...item.position);
-          mesh.rotation.set(...item.rotation);
-          mesh.scale.set(...item.scale);
+          const [map, normalMap, roughnessMap] = await Promise.all([
+            loadMap(item.textureDataUrl, true), loadMap(item.normalDataUrl), loadMap(item.roughnessDataUrl),
+          ]);
+          [map, normalMap, roughnessMap].forEach(texture => { if (texture) exportTextures.push(texture); });
+          const material = new THREE.MeshStandardMaterial({
+            color: item.color ?? "#8da5ff", metalness: item.metalness ?? 0.2, roughness: item.roughness ?? 0.45,
+            map, normalMap, roughnessMap,
+          });
+          const mesh = new THREE.Mesh(createGeometry(item), material);
+          mesh.position.set(...item.position); mesh.rotation.set(...item.rotation); mesh.scale.set(...item.scale);
           scene.add(mesh);
         }
         const exporter = new GLTFExporter();
-        const result = await new Promise<ArrayBuffer>((resolve, reject) => {
-          exporter.parse(scene, (output) => {
-            if (output instanceof ArrayBuffer) resolve(output);
-            else reject(new Error("GLB exporter did not return a binary buffer."));
-          }, (error) => reject(error), { binary: true });
-        });
-        await invoke("write_binary_file", { path, bytes: Array.from(new Uint8Array(result)) });
+        try {
+          const result = await new Promise<ArrayBuffer>((resolve, reject) => {
+            exporter.parse(scene, (output) => {
+              if (output instanceof ArrayBuffer) resolve(output);
+              else reject(new Error("GLB exporter did not return a binary buffer."));
+            }, (error) => reject(error), { binary: true });
+          });
+          await invoke("write_binary_file", { path, bytes: Array.from(new Uint8Array(result)) });
+        } finally { exportTextures.forEach(texture => texture.dispose()); }
       } else {
         await invoke("export_mesh", { path, vertices: data.vertices, indices: data.indices });
       }
@@ -267,6 +367,7 @@ export function ModelerPanel() {
             <ambientLight intensity={0.8} />
             <directionalLight position={[5, 8, 5]} intensity={2.2} />
             <directionalLight position={[-4, 3, -4]} intensity={0.7} color="#7e9dff" />
+            <SceneEnvironment dataUrl={environmentDataUrl} />
             <Grid args={[30, 30]} cellColor="#27344a" sectionColor="#40516e" fadeDistance={24} infiniteGrid />
             <OrbitControls makeDefault />
             {objects.map((item) => (

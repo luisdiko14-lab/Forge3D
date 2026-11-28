@@ -9,7 +9,7 @@ import { TerminalPanel } from "@/components/TerminalPanel";
 import { ExtensionsPanel } from "@/components/ExtensionsPanel";
 import { ModelerPanel } from "@/components/ModelerPanel";
 import { AssistantPanel } from "@/components/AssistantPanel";
-import { MarketplacePanel } from "@/components/MarketplacePanel";
+import { MarketplaceWorkbench } from "@/components/MarketplaceWorkbench";
 import { pickFolder, readDirTree, readTextFile, writeTextFile } from "@/hooks/useWorkspaceApi";
 import type { EditorTab, FsEntry } from "@/types/workspace";
 import { languageForPath } from "@/types/workspace";
@@ -163,7 +163,7 @@ export default function App() {
           />
         )}
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          {activityView === "marketplace" ? <MarketplacePanel onOpenModeler={() => setActivityView("modeler")} /> : activityView === "extensions" ? <ExtensionsPanel /> : activityView === "modeler" ? <ModelerPanel /> : activityView === "assistant" ? <AssistantPanel selectedCode={selectedCode} onInsertCode={handleInsertCode} /> : <>
+          {activityView === "marketplace" ? <MarketplaceWorkbench onOpenModeler={() => setActivityView("modeler")} /> : activityView === "extensions" ? <ExtensionsPanel /> : activityView === "modeler" ? <ModelerPanel /> : activityView === "assistant" ? <AssistantPanel selectedCode={selectedCode} onInsertCode={handleInsertCode} /> : <>
           <div className="flex min-h-0 items-center border-b border-studio-border">
             <div className="min-w-0 flex-1">
               <TabBar tabs={tabs} activeTabId={activeTabId} onSelect={setActiveTabId} onClose={handleCloseTab} />
