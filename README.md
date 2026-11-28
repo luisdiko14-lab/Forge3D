@@ -140,11 +140,25 @@ npm run tauri build   # produces NSIS + MSI installers under src-tauri/target/re
 
 ---
 
-## 5. Roadmap (next phases)
+## 5. Phase 2 — Integrated Terminal: implementation landed
+
+**Delivered:**
+
+- Native Rust PTY sessions through `portable-pty`, using Windows ConPTY on Windows and the platform-native PTY elsewhere.
+- Real PowerShell (`powershell.exe`), Command Prompt (`cmd.exe`), and Bash (`bash.exe`) process launch with the selected workspace as the working directory.
+- xterm.js terminal rendering with ANSI/VT color support, 5,000-line scrollback, blinking cursor, Cascadia/Consolas monospace typography, and keyboard input.
+- Independent concurrent terminal sessions with tab switching, per-session close, and automatic cleanup of the child process.
+- Live output events from Rust to the frontend, input forwarding to the PTY, and terminal resize propagation to the OS pseudo-console.
+- Integrated bottom panel with PowerShell/CMD/Bash launch buttons and `Ctrl+`` toggle shortcut.
+- Windows CI and release workflows install dependencies with `npm install` so the new xterm packages are resolved into the lockfile during the build.
+
+The existing Phase 1 editor, file explorer, save behavior, and release packaging are retained. The Windows CI workflow validates TypeScript, Vite, Rust check/clippy/formatting, then builds and smoke-tests the app and installer.
+
+## 6. Roadmap (next phases)
 
 1. **Phase 2 — Real integrated terminal.** `portable-pty`/ConPTY backend in Rust, xterm.js frontend, multi-tab terminals, resize/SIGWINCH handling, ANSI + shell history.
 2. **Phase 3 — Extensions & SDK manager.** One-click silent installers (`winget` / `/quiet` MSI/EXE flags) for .NET 10, Python 3, Node.js, Rust, Git & C/C++ build tools, with a live progress-card UI streaming bytes/percent/stage and automatic `PATH` refresh.
-3. **Phase 4 — Integrated 3D modeler.** React Three Fiber viewport, transform gizmos, primitive spawner, wireframe/solid toggle, and a Rust mesh parser/serializer for `.obj` / `.glb` / `.stl` import-export.
-4. **Phase 5 — AI assistant bridge.** Gemini REST client (Rust async or Python sidecar), local API-key storage, model selector, streaming chat, "Insert at Cursor" / "Explain-Fix Selected".
+2. **Phase 4 — Integrated 3D modeler.** React Three Fiber viewport, transform gizmos, primitive spawner, wireframe/solid toggle, and a Rust mesh parser/serializer for `.obj` / `.glb` / `.stl` import-export.
+3. **Phase 5 — AI assistant bridge.** Gemini REST client (Rust async or Python sidecar), local API-key storage, model selector, streaming chat, "Insert at Cursor" / "Explain-Fix Selected".
 
-Each phase will land as its own complete, compiling, production-quality slice — confirm this phase and I'll start on Phase 2.
+Each phase lands as its own complete, compiling, production-quality slice.
