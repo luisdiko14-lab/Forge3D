@@ -145,22 +145,35 @@ function transformedMeshData(objects: ModelObject[]) {
   return { vertices, indices };
 }
 
-function SceneEnvironment({ dataUrl }: { dataUrl: string }) {
+function SceneEnvironment({ dataUrl, hdrData }: { dataUrl: string; hdrData?: { width: number; height: number; data: string } }) {
   const { scene } = useThree();
   useEffect(() => {
-    if (!dataUrl) return;
+    if (!dataUrl && !hdrData) return;
     let active=true;let loaded:THREE.Texture|null=null;
-    new THREE.TextureLoader().load(dataUrl,texture=>{
+    const attach=(texture:THREE.Texture)=>{
       if(!active){texture.dispose();return;}
       texture.mapping=THREE.EquirectangularReflectionMapping;
-      texture.colorSpace=THREE.SRGBColorSpace;
+      texture.colorSpace=hdrData?THREE.LinearSRGBColorSpace:THREE.SRGBColorSpace;
       loaded=texture;scene.environment=texture;scene.background=texture;
-    },undefined,error=>console.warn("Could not load Forge3D environment map",error));
+    };
+    if(hdrData){
+      try{
+        const binary=atob(hdrData.data),bytes=new Uint8Array(binary.length);
+        for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+        if(bytes.byteLength%4!==0||bytes.byteLength/4!==hdrData.width*hdrData.height*4)throw new Error("HDR environment data is corrupt.");
+        const pixels=new Float32Array(bytes.buffer);
+        const texture=new THREE.DataTexture(pixels,hdrData.width,hdrData.height,THREE.RGBAFormat,THREE.FloatType);
+        texture.mapping=THREE.EquirectangularReflectionMapping;texture.colorSpace=THREE.LinearSRGBColorSpace;texture.needsUpdate=true;
+        attach(texture);
+      }catch(error){console.warn("Could not load Forge3D floating-point environment map",error);}
+    }else{
+      new THREE.TextureLoader().load(dataUrl,attach,undefined,error=>console.warn("Could not load Forge3D environment map",error));
+    }
     return()=>{
       active=false;
       if(loaded){if(scene.environment===loaded)scene.environment=null;if(scene.background===loaded)scene.background=new THREE.Color("#0b1019");loaded.dispose();}
     };
-  },[dataUrl,scene]);
+  },[dataUrl,hdrData,scene]);
   return null;
 }
 
@@ -172,6 +185,7 @@ export function ModelerPanel() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("Create a primitive or import an existing mesh.");
   const [environmentDataUrl,setEnvironmentDataUrl]=useState("");
+  const [environmentHdrData,setEnvironmentHdrData]=useState<{width:number;height:number;data:string}>();
 
   useEffect(() => {
     type ImportDetail = { name: string; kind: PrimitiveKind; vertices?: number[][]; indices?: number[]; color?: string; roughness?: number; metalness?: number; textureDataUrl?: string; normalDataUrl?: string; roughnessDataUrl?: string };
@@ -204,8 +218,9 @@ export function ModelerPanel() {
       setMessage("Applied albedo, normal and roughness maps from "+detail.name+".");
     };
     const applyHdri = (event: Event) => {
-      const detail=(event as CustomEvent<{name:string;dataUrl:string}>).detail;
-      if(detail?.dataUrl){setEnvironmentDataUrl(detail.dataUrl);setMessage("Applied "+detail.name+" to scene reflections and background.");}
+      const detail=(event as CustomEvent<{name:string;dataUrl?:string;environmentData?:{width:number;height:number;data:string}}>).detail;
+      if(detail?.environmentData){setEnvironmentHdrData(detail.environmentData);setEnvironmentDataUrl("");setMessage("Applied full-precision HDR environment "+detail.name+" to scene reflections and background.");}
+      else if(detail?.dataUrl){setEnvironmentHdrData(undefined);setEnvironmentDataUrl(detail.dataUrl);setMessage("Applied "+detail.name+" to scene reflections and background.");}
     };
     const applyTemplate = (event: Event) => {
       const detail=(event as CustomEvent<{name:string;objects:Array<{name:string;kind:PrimitiveKind;vertices:number[][];indices:number[];position:number[];rotation:number[];scale?:number[];color?:string;roughness?:number;metalness?:number}>;environmentDataUrl?:string}>).detail;
@@ -218,7 +233,7 @@ export function ModelerPanel() {
         color:object.color,roughness:object.roughness,metalness:object.metalness,
       }));
       setObjects(current=>[...current,...created]);setSelectedId(created[created.length-1].id);
-      if(detail.environmentDataUrl)setEnvironmentDataUrl(detail.environmentDataUrl);
+      if(detail.environmentDataUrl){setEnvironmentHdrData(undefined);setEnvironmentDataUrl(detail.environmentDataUrl);}
       setMessage("Created "+detail.name+" with "+created.length+" objects.");
     };
     window.addEventListener("forge3d:marketplace-import",importAsset);
@@ -367,7 +382,7 @@ export function ModelerPanel() {
             <ambientLight intensity={0.8} />
             <directionalLight position={[5, 8, 5]} intensity={2.2} />
             <directionalLight position={[-4, 3, -4]} intensity={0.7} color="#7e9dff" />
-            <SceneEnvironment dataUrl={environmentDataUrl} />
+            <SceneEnvironment dataUrl={environmentDataUrl} hdrData={environmentHdrData} />
             <Grid args={[30, 30]} cellColor="#27344a" sectionColor="#40516e" fadeDistance={24} infiniteGrid />
             <OrbitControls makeDefault />
             {objects.map((item) => (
