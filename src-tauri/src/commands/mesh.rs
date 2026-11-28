@@ -146,8 +146,8 @@ pub fn export_mesh(
                     return Err("Mesh index references a vertex outside the geometry.".to_string());
                 }
                 Ok(stl_io::Triangle {
-                    normal: [0.0, 0.0, 0.0],
-                    vertices: [vertices[a], vertices[b], vertices[c]],
+                    normal: stl_io::Vector([0.0, 0.0, 0.0]),
+                    vertices: [stl_io::Vector(vertices[a]), stl_io::Vector(vertices[b]), stl_io::Vector(vertices[c])],
                 })
             }).collect::<Result<Vec<_>, String>>()?;
             let file = File::create(target).map_err(|error| format!("Could not create STL file: {error}"))?;
