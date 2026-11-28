@@ -113,7 +113,8 @@ export default function App() {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.key.toLowerCase() === "w") {
+      const terminalHasFocus = Boolean((e.target as HTMLElement | null)?.closest(".terminal-panel"));
+      if (mod && e.key.toLowerCase() === "w" && !terminalHasFocus) {
         e.preventDefault();
         if (activeTabId) handleCloseTab(activeTabId);
       }
@@ -121,7 +122,7 @@ export default function App() {
         e.preventDefault();
         setIsTerminalOpen((open) => !open);
       }
-      if (mod && e.key.toLowerCase() === "o") {
+      if (mod && e.key.toLowerCase() === "o" && !terminalHasFocus) {
         e.preventDefault();
         handleOpenFolder();
       }
