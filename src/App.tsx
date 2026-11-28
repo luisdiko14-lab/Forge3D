@@ -8,6 +8,7 @@ import { StatusBar } from "@/components/StatusBar";
 import { TerminalPanel } from "@/components/TerminalPanel";
 import { ExtensionsPanel } from "@/components/ExtensionsPanel";
 import { ModelerPanel } from "@/components/ModelerPanel";
+import { AssistantPanel } from "@/components/AssistantPanel";
 import { pickFolder, readDirTree, readTextFile, writeTextFile } from "@/hooks/useWorkspaceApi";
 import type { EditorTab, FsEntry } from "@/types/workspace";
 import { languageForPath } from "@/types/workspace";
@@ -25,6 +26,8 @@ export default function App() {
   const [tabs, setTabs] = useState<EditorTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [isTerminalOpen, setIsTerminalOpen] = useState(false);
+  const [selectedCode, setSelectedCode] = useState("");
+  const [cursorOffset, setCursorOffset] = useState(0);
 
   const activeTab = useMemo(() => tabs.find((t) => t.id === activeTabId) ?? null, [tabs, activeTabId]);
 
@@ -135,6 +138,14 @@ export default function App() {
 
   const projectName = root ? root.name : null;
 
+  const handleInsertCode = useCallback((code: string) => {
+    if (!activeTab) return;
+    const offset = Math.max(0, Math.min(cursorOffset, activeTab.content.length));
+    const updated = activeTab.content.slice(0, offset) + code + activeTab.content.slice(offset);
+    handleChange(activeTab.id, updated);
+    setSelectedCode("");
+  }, [activeTab, cursorOffset, handleChange]);
+
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-studio-bg text-studio-text">
       <TitleBar projectName={projectName} activeFileName={activeTab?.name ?? null} />
@@ -151,7 +162,7 @@ export default function App() {
           />
         )}
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          {activityView === "extensions" ? <ExtensionsPanel /> : activityView === "modeler" ? <ModelerPanel /> : <>
+          {activityView === "extensions" ? <ExtensionsPanel /> : activityView === "modeler" ? <ModelerPanel /> : activityView === "assistant" ? <AssistantPanel selectedCode={selectedCode} onInsertCode={handleInsertCode} /> : <>
           <div className="flex min-h-0 items-center border-b border-studio-border">
             <div className="min-w-0 flex-1">
               <TabBar tabs={tabs} activeTabId={activeTabId} onSelect={setActiveTabId} onClose={handleCloseTab} />
@@ -166,7 +177,7 @@ export default function App() {
             </button>
           </div>
           <div className="flex min-h-0 flex-1 flex-col">
-            <EditorArea tab={activeTab} onChange={handleChange} onSave={handleSave} />
+            <EditorArea tab={activeTab} onChange={handleChange} onSave={handleSave} onSelectionChange={(code, offset) => { setSelectedCode(code); setCursorOffset(offset); }} />
           </div>
           {isTerminalOpen && <TerminalPanel cwd={root?.path ?? null} onClose={() => setIsTerminalOpen(false)} />}
           </>}
