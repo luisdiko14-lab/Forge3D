@@ -7,6 +7,7 @@ use commands::fs::{
 use commands::terminal::{close_terminal, resize_terminal, spawn_terminal, write_terminal, TerminalManager};
 use commands::sdk::{install_sdk, SdkManager};
 use commands::mesh::{export_mesh, import_mesh, write_binary_file};
+use commands::ai::{gemini_chat, has_gemini_key, list_gemini_models, save_gemini_key};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -30,6 +31,10 @@ pub fn run() {
             import_mesh,
             export_mesh,
             write_binary_file,
+            save_gemini_key,
+            has_gemini_key,
+            list_gemini_models,
+            gemini_chat,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Studio application");
