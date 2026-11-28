@@ -27,15 +27,22 @@ jobs:
       - name: Resolve version
         id: version
         shell: pwsh
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
         run: |
           if ($env:GITHUB_REF -like "refs/tags/*") {
             $version = $env:GITHUB_REF -replace "refs/tags/v", ""
           } else {
-            $version = "${{ github.event.inputs.version }}"
+            $version = $env:INPUT_VERSION
             if ([string]::IsNullOrWhiteSpace($version)) { $version = "0.0.0-dev" }
           }
-          echo "value=$version" >> $env:GITHUB_OUTPUT
-          echo "Resolved version: $version"
+
+          if ($version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$') {
+            throw "Invalid application version '$version'. Expected semantic version syntax such as 0.1.0 or 0.1.0-dev."
+          }
+
+          "value=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Resolved version: $version"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -66,8 +73,20 @@ jobs:
 
       - name: Build Tauri application (NSIS + MSI bundles)
         shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.version.outputs.value }}
         run: |
-          npx tauri build --config '{"version":"${{ steps.version.outputs.value }}"}'
+          # Avoid passing inline JSON through PowerShell's native argument parser.
+          # Tauri accepts a path to a JSON config overlay, so create one in RUNNER_TEMP.
+          $configPath = Join-Path $env:RUNNER_TEMP "tauri-version.json"
+          $configJson = @{ version = $env:APP_VERSION } | ConvertTo-Json -Compress
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+          [System.IO.File]::WriteAllText($configPath, $configJson, $utf8NoBom)
+
+          Write-Host "Applying Tauri version override:"
+          Write-Host (Get-Content -Path $configPath -Raw)
+
+          npx tauri build --config $configPath
 
       - name: Locate build outputs
         id: outputs
