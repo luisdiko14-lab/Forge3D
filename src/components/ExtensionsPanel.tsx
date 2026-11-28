@@ -31,6 +31,7 @@ const SDK_LIST: SdkDefinition[] = [
 
 export function ExtensionsPanel() {
   const [progress, setProgress] = useState<Record<string, InstallProgress>>({});
+  const [logs, setLogs] = useState<Record<string, string[]>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -39,6 +40,7 @@ export function ExtensionsPanel() {
     void listen<InstallProgress>("sdk-install-progress", (event) => {
       const update = event.payload;
       setProgress((current) => ({ ...current, [update.sdkId]: update }));
+      if (update.log) setLogs((current) => ({ ...current, [update.sdkId]: [...(current[update.sdkId] ?? []), update.log as string].slice(-60) }));
     }).then((stop) => {
       if (disposed) stop();
       else unlisten = stop;
@@ -67,6 +69,7 @@ export function ExtensionsPanel() {
       await invoke("install_sdk", { sdkId: sdk.id });
     } catch (error) {
       setErrors((current) => ({ ...current, [sdk.id]: String(error) }));
+      setLogs((current) => ({ ...current, [sdk.id]: [...(current[sdk.id] ?? []), String(error)].slice(-60) }));
       setProgress((current) => ({
         ...current,
         [sdk.id]: {
@@ -122,7 +125,7 @@ export function ExtensionsPanel() {
                       style={{ width: item.percent === null ? (succeeded ? "100%" : "36%") : `${item.percent}%` }}
                     />
                   </div>
-                  {item.log && <div className="sdk-log" title={item.log}>{item.log}</div>}
+                  {(logs[sdk.id]?.length ?? 0) > 0 && <div className="sdk-log-list">{logs[sdk.id].slice(-3).map((line, index) => <div className="sdk-log" key={`${sdk.id}-log-${index}`} title={line}>{line}</div>)}</div>}
                 </div>
               )}
               {errors[sdk.id] && <p className="sdk-error">{errors[sdk.id]}</p>}
