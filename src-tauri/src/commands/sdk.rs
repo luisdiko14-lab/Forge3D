@@ -51,6 +51,7 @@ struct InstallProgress {
     success: Option<bool>,
 }
 
+#[allow(clippy::too_many_arguments)] // Event payload fields are kept explicit at every call site.
 fn emit_progress(
     app: &AppHandle,
     sdk_id: &str,
