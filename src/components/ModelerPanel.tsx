@@ -261,7 +261,7 @@ export function ModelerPanel() {
         </div>
       </header>
       <div className="modeler-workspace">
-        <div className="modeler-viewport">
+        <div className="modeler-viewport" onDragOver={event => { if (event.dataTransfer.types.includes("application/x-forge3d-asset")) event.preventDefault(); }} onDrop={event => { const raw = event.dataTransfer.getData("application/x-forge3d-asset"); if (!raw) return; event.preventDefault(); try { window.dispatchEvent(new CustomEvent("forge3d:marketplace-import", { detail: JSON.parse(raw) })); } catch { setMessage("Could not read the dropped marketplace asset."); } }}>
           <Canvas camera={{ position: [5, 4, 7], fov: 48 }}>
             <color attach="background" args={["#0b1019"]} />
             <ambientLight intensity={0.8} />
