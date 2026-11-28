@@ -11,6 +11,7 @@ type AssetCategory = "Models" | "Materials" | "HDRI" | "Textures" | "Packs" | "T
 type GeometryKind = "cube" | "sphere" | "cylinder" | "plane" | "torus" | "imported";
 type StudioTab = "Library" | "Favorites" | "Collections" | "Procedural Generator" | "Texture Studio" | "Lighting Lab" | "Pack Manager" | "Community" | "Creator Studio" | "Asset Quality" | "Scene Templates" | "Analytics" | "AI Assistant";
 type Review = { author: string; rating: number; text: string; createdAt: string };
+type MetricEvent = { id: string; action: string; at: string; assetId?: string; assetName?: string; category?: AssetCategory };
 type ProAsset = {
   id: string; name: string; description: string; category: AssetCategory; kind: GeometryKind;
   color: string; roughness: number; metalness: number; author: string; version: string;
@@ -22,7 +23,7 @@ type Creator = { name: string; bio: string; website: string; contact: string };
 type WorkspaceData = {
   assets: ProAsset[]; favorites: string[]; collections: Record<string, string[]>;
   installed: Record<string, string>; reviews: Record<string, Review[]>;
-  creator: Creator; metrics: Record<string, number>; activeCollection: string;
+  creator: Creator; metrics: Record<string, number>; events: MetricEvent[]; activeCollection: string;
 };
 type RegistryEntry = { id: string; name: string; author: string; version: string; category: AssetCategory; license: string; compatibility: string; file: string; updatedAt: string; tags: string[] };
 type RegistryFile = { schemaVersion: number; assets: RegistryEntry[]; creators?: Creator[]; reviews?: Record<string, Review[]> };
@@ -73,14 +74,14 @@ const BASE_ASSETS: ProAsset[] = [
 ];
 
 function freshStore(): WorkspaceData {
-  return { assets: [], favorites: [], collections: { "My Collection": [] }, installed: {}, reviews: {}, creator: { name:"My Studio", bio:"", website:"", contact:"" }, metrics: {}, activeCollection:"My Collection" };
+  return { assets: [], favorites: [], collections: { "My Collection": [] }, installed: {}, reviews: {}, creator: { name:"My Studio", bio:"", website:"", contact:"" }, metrics: {}, events: [], activeCollection:"My Collection" };
 }
 function loadStore(): WorkspaceData {
   try {
     const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null") as Partial<WorkspaceData> | null;
     if (!value) return freshStore();
     const base = freshStore();
-    return { ...base, ...value, assets:Array.isArray(value.assets)?value.assets:[], favorites:Array.isArray(value.favorites)?value.favorites:[], collections:value.collections && typeof value.collections==="object"?value.collections:base.collections, installed:value.installed??{}, reviews:value.reviews??{}, creator:{...base.creator,...value.creator}, metrics:value.metrics??{}, activeCollection:value.activeCollection??"My Collection" };
+    return { ...base, ...value, assets:Array.isArray(value.assets)?value.assets:[], favorites:Array.isArray(value.favorites)?value.favorites:[], collections:value.collections && typeof value.collections==="object"?value.collections:base.collections, installed:value.installed??{}, reviews:value.reviews??{}, creator:{...base.creator,...value.creator}, metrics:value.metrics??{}, events:Array.isArray(value.events)?value.events.slice(-1000):[], activeCollection:value.activeCollection??"My Collection" };
   } catch { return freshStore(); }
 }
 function openAssetDatabase(): Promise<IDBDatabase> {
@@ -119,7 +120,7 @@ async function restoreStore(): Promise<WorkspaceData | null> {
       request.onerror = () => reject(request.error);
     });
     database.close();
-    return saved;
+    return saved ? { ...freshStore(), ...saved, events:Array.isArray(saved.events)?saved.events.slice(-1000):[] } : null;
   } catch { return null; }
 }
 function downloadBlob(name: string, data: BlobPart, type: string) {
@@ -135,9 +136,18 @@ function decodeBase64(value: string) {
   return new TextDecoder().decode(bytes);
 }
 function isCompatible(value: string) {
-  const match = value.match(/Forge3D\s+(\d+)\.(\d+)(?:\.(\d+))?/i);
-  if (!match) return false;
-  return Number(match[1]) === 0 && Number(match[2]) <= 1;
+  const match=value.trim().match(/^Forge3D\s*(>=|>|=|\^|~)?\s*v?(\d+)\.(\d+)(?:\.(\d+))?\s*(\+)?$/i);
+  if(!match)return false;
+  const current=[0,1,0];
+  const target=[Number(match[2]),Number(match[3]),Number(match[4]??0)];
+  let comparison=0;
+  for(let i=0;i<3;i++){if(current[i]!==target[i]){comparison=current[i]>target[i]?1:-1;break;}}
+  const operator=match[1]??(match[5]?">=":"=");
+  if(operator===">")return comparison>0;
+  if(operator===">=")return comparison>=0;
+  if(operator==="^")return current[0]===target[0]&&comparison>=0;
+  if(operator==="~")return current[0]===target[0]&&current[1]===target[1]&&comparison>=0;
+  return comparison===0;
 }
 function compareVersions(a: string, b: string) {
   const pa = a.split(".").map(Number); const pb = b.split(".").map(Number);
@@ -312,7 +322,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
   useEffect(()=>{ if(!textureCanvasRef.current||!textureMaps)return; const image=new Image(); image.onload=()=>{const ctx=textureCanvasRef.current?.getContext("2d");if(ctx){ctx.clearRect(0,0,512,512);ctx.drawImage(image,0,0,512,512);}};image.src=textureMaps.albedo; },[textureMaps]);
 
   const updateStore=(patch:Partial<WorkspaceData>)=>setStore(current=>({...current,...patch}));
-  const bump=(key:string)=>setStore(current=>({...current,metrics:{...current.metrics,[key]:(current.metrics[key]??0)+1}}));
+  const bump=(key:string,asset?:ProAsset)=>setStore(current=>({...current,metrics:{...current.metrics,[key]:(current.metrics[key]??0)+1},events:[...(current.events??[]),{id:crypto.randomUUID(),action:key,at:new Date().toISOString(),assetId:asset?.id,assetName:asset?.name,category:asset?.category}].slice(-1000)}));
   const dispatchToModeler=(eventName:string,detail:unknown)=>{
     onOpenModeler();
     window.setTimeout(()=>window.dispatchEvent(new CustomEvent(eventName,{detail})),140);
@@ -346,7 +356,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
     else if(asset.category==="Packs")installAsset(asset);
     else if(asset.vertices?.length)dispatchToModeler("forge3d:marketplace-import",{name:asset.name,kind:"imported",vertices:asset.vertices,indices:asset.indices,color:asset.color,roughness:asset.roughness,metalness:asset.metalness});
     else dispatchToModeler("forge3d:marketplace-import",{name:asset.name,kind:asset.kind,color:asset.color,roughness:asset.roughness,metalness:asset.metalness});
-    bump("applied");
+    bump("applied",asset);
   };
   const installAsset=(asset:ProAsset)=>{
     try{
@@ -356,7 +366,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
       const restricted=ordered.filter(item=>!LICENSES.includes(item.license));
       if(restricted.length)throw new Error("Unrecognized license metadata: "+restricted.map(item=>item.name).join(", "));
       const installed={...store.installed}; ordered.forEach(item=>{installed[item.id]=item.version;});
-      updateStore({installed}); bump("installs");
+      updateStore({installed}); bump("installs",asset);
       setMessage("Installed "+ordered.length+" package component(s) with dependencies resolved: "+ordered.map(item=>item.name).join(", ")+".");
       if(asset.category==="Packs")for(const child of ordered.filter(item=>item.category==="Models"))applyAsset(child);
       else if(asset.category==="Templates")applyTemplate(asset.id);
@@ -375,10 +385,11 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
     return ranked.map(item=>item.asset);
   },[allAssets,query,category,sort,filterLicense,showFreeOnly,tab,store.favorites,store.collections,store.activeCollection]);
   const packageFor=(asset:ProAsset):PackageFile=>({schemaVersion:1,application:"Forge3D",asset,createdAt:new Date().toISOString(),dependencyPackages:dependencyOrder(asset,allAssets).filter(item=>item.id!==asset.id)});
-  const exportPackage=(asset:ProAsset,extension=".forgeasset")=>{
+  const exportPackage=(asset:ProAsset,extension?:string)=>{
     const payload=packageFor(asset);
-    downloadBlob(slugify(asset.name)+extension,JSON.stringify(payload,null,2),"application/json");
-    bump("exports");setMessage("Exported complete "+asset.category.toLowerCase()+" package for "+asset.name+".");
+    const outputExtension=extension??(asset.category==="Packs"?".forgepack":".forgeasset");
+    downloadBlob(slugify(asset.name)+outputExtension,JSON.stringify(payload,null,2),"application/json");
+    bump("exports",asset);setMessage("Exported complete "+asset.category.toLowerCase()+" package for "+asset.name+".");
   };
   const validatePackage=(value:unknown):ProAsset=>{
     if(!value||typeof value!=="object")throw new Error("Package is not a JSON object.");
@@ -419,7 +430,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
     const name=creatorAssetName.trim();if(!name){setMessage("Enter a name for your asset.");return;}
     const geometry=makeGeometry(creatorKind==="imported"?"cube":creatorKind,32);
     const asset:ProAsset={id:"creator-"+slugify(name)+"-"+Date.now(),name,description:creatorDescription.trim(),category:"Models",kind:creatorKind==="imported"?"cube":creatorKind,color:creatorColor,roughness:.4,metalness:.25,author:store.creator.name||"My Studio",version:creatorVersion,license:creatorLicense,compatibility:"Forge3D 0.1+",dependencies:[],tags:["creator-upload","community"],updatedAt:new Date().toISOString(),vertices:geometry.vertices,indices:geometry.indices};
-    addAsset(asset);setSelectedId(asset.id);setCreatorAssetName("");setCreatorDescription("");setMessage("Creator asset built with real mesh geometry. Export its .forgeasset package to share it.");bump("creatorAssets");
+    addAsset(asset);setSelectedId(asset.id);setCreatorAssetName("");setCreatorDescription("");setMessage("Creator asset built with real mesh geometry. Export its .forgeasset package to share it.");bump("creatorAssets",asset);
   };
   const applyTemplate=(id:string)=>{
     const cube=makeGeometry("cube",16),cylinder=makeGeometry("cylinder",32),plane=makeGeometry("plane",8),sphere=makeGeometry("sphere",40),torus=makeGeometry("torus",32);
@@ -448,7 +459,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
     if(!textureMaps){setMessage("Generate the texture maps first.");return;}
     const name="Texture Lab "+texturePattern+" "+new Date().toLocaleDateString();
     const asset:ProAsset={id:"texture-"+Date.now(),name,description:"Generated seamless albedo, tangent-space normal and roughness maps.",category:"Textures",kind:"plane",color:textureA,roughness:textureRoughness,metalness:0,author:store.creator.name,version:"1.0.0",license:"CC0 · Public domain",compatibility:"Forge3D 0.1+",dependencies:[],tags:["procedural","texture",texturePattern.toLowerCase(),"seamless"],updatedAt:new Date().toISOString(),textureDataUrl:textureMaps.albedo,normalDataUrl:textureMaps.normal,roughnessDataUrl:textureMaps.roughness};
-    addAsset(asset);setSelectedId(asset.id);setMessage("Saved all three generated PBR maps into your offline asset library.");bump("texturesGenerated");
+    addAsset(asset);setSelectedId(asset.id);setMessage("Saved all three generated PBR maps into your offline asset library.");bump("texturesGenerated",asset);
   };
   const generateTexture=()=>{
     try{setTextureMaps(renderTexture(texturePattern,textureA,textureB,textureScale,textureRoughness));setMessage("Generated 512×512 albedo, normal and roughness maps.");}catch(error){setMessage(String(error));}
@@ -482,7 +493,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
   const saveEnvironment=()=>{
     if(!hdriData){setMessage("Generate an environment before saving.");return;}
     const asset:ProAsset={id:"hdri-"+Date.now(),name:hdriPreset+" Environment",description:"Generated equirectangular lighting environment for scene reflections and background.",category:"HDRI",kind:"sphere",color:"#a4b5d4",roughness:.8,metalness:0,author:store.creator.name,version:"1.0.0",license:"CC0 · Public domain",compatibility:"Forge3D 0.1+",dependencies:[],tags:["hdri","procedural",hdriPreset.toLowerCase()],updatedAt:new Date().toISOString(),textureDataUrl:hdriData};
-    addAsset(asset);setSelectedId(asset.id);setMessage("Saved generated environment into the offline HDRI library.");
+    addAsset(asset);setSelectedId(asset.id);setMessage("Saved generated environment into the offline HDRI library.");bump("environments",asset);
   };
   const runQualityCheck=(asset:ProAsset)=>{
     const problems:string[]=[];
@@ -490,6 +501,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
     if(!isCompatible(asset.compatibility))problems.push("Compatibility declaration does not match Forge3D 0.1.x.");
     if(!/^\d+\.\d+\.\d+/.test(asset.version))problems.push("Version must use semantic versioning (major.minor.patch).");
     if(!asset.name.trim()||asset.name.length>100)problems.push("Asset name is empty or too long.");
+    if(!/^\d+\.\d+\.\d+$/.test(asset.version))problems.push("Version must be semantic major.minor.patch.");
     for(const id of asset.dependencies)if(!allAssets.some(item=>item.id===id))problems.push("Missing dependency: "+id);
     if(asset.category==="Models"&&asset.kind==="imported"&&(!asset.vertices?.length||!asset.indices?.length))problems.push("Model geometry is missing.");
     if(asset.category==="Textures"&&!asset.textureDataUrl)problems.push("Texture package has no albedo map.");
@@ -502,7 +514,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
     const review:Review={author:store.creator.name||"Local User",rating:reviewRating,text:reviewText.trim(),createdAt:new Date().toISOString()};
     if(!review.text){setMessage("Write a review before submitting.");return;}
     const reviews={...store.reviews,[selected.id]:[...(store.reviews[selected.id]??[]),review]};
-    updateStore({reviews});setReviewText("");bump("reviews");
+    updateStore({reviews});setReviewText("");bump("reviews",selected);
     if(!remoteRegistry||!communityToken.trim()){
       setMessage("Review saved locally. Connect a registry and publishing token to share it with the community.");
       return;
@@ -615,7 +627,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
       else if(result.asset.category==="Packs")result.ordered.filter(item=>item.category==="Models").forEach(applyAsset);
       else applyAsset(result.asset);
       setMessage("Downloaded and installed "+result.asset.name+" with "+result.dependencies.length+" bundled dependencies.");
-      bump("communityDownloads");
+      bump("communityDownloads",result.asset);
     }catch(error){setMessage("Community package rejected: "+String(error));}
     finally{setRemoteBusy(false);}
   };
@@ -655,7 +667,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
         {path:filePath,content:packageContent},
         {path:"forge3d-marketplace/registry.json",content:registryContent}
       ],"Publish Forge3D asset and registry entry: "+selected.name);
-      setRemoteRegistry(registry);setMessage("Published "+selected.name+" to "+repo+" in commit "+commitSha.slice(0,7)+". The public registry now contains "+registry.assets.length+" package(s).");bump("communityPublishes");
+      setRemoteRegistry(registry);setMessage("Published "+selected.name+" to "+repo+" in commit "+commitSha.slice(0,7)+". The public registry now contains "+registry.assets.length+" package(s).");bump("communityPublishes",selected);
     }catch(error){setMessage("Publish failed: "+String(error));}
     finally{setRemoteBusy(false);}
   };
@@ -680,7 +692,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
       if(!mesh.vertices?.length||!mesh.indices?.length)throw new Error("The selected file did not contain an indexed mesh.");
       const asset:ProAsset={id:"import-"+slugify(mesh.name)+"-"+Date.now(),name:mesh.name,description:"Imported mesh geometry from "+chosen.split(/[\\/]/).pop()+".",category:"Models",kind:"imported",vertices:mesh.vertices,indices:mesh.indices,color:"#899cff",roughness:.42,metalness:.24,author:store.creator.name||"My Studio",version:"1.0.0",license:"Proprietary · All rights reserved",compatibility:"Forge3D 0.1+",dependencies:[],tags:["model","imported","local"],updatedAt:new Date().toISOString()};
       addAsset(asset);setSelectedId(asset.id);setMessage("Imported "+asset.name+" into your persistent offline library.");
-      bump("modelImports");
+      bump("modelImports",asset);
     }catch(error){setMessage("Model import failed: "+String(error));}
     finally{setAssetFileBusy(false);}
   };
@@ -719,7 +731,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
     const name="Procedural "+proceduralKind+" "+new Date().toLocaleTimeString();
     const asset:ProAsset={id:"procedural-"+slugify(name)+"-"+Date.now(),name,description:"Procedurally generated editable mesh with "+geometry.vertices.length+" vertices and "+geometry.indices.length/3+" triangles.",category:"Models",kind:"imported",vertices:geometry.vertices,indices:geometry.indices,color:creatorColor,roughness:proceduralRoughness,metalness:proceduralMetalness,author:store.creator.name||"My Studio",version:"1.0.0",license:"CC0 · Public domain",compatibility:"Forge3D 0.1+",dependencies:[],tags:["model","procedural",proceduralKind],updatedAt:new Date().toISOString()};
     addAsset(asset);setSelectedId(asset.id);setTab("Library");applyAsset(asset);
-    bump("proceduralMeshes");setMessage("Generated and saved "+name+" with "+geometry.vertices.length+" vertices and "+geometry.indices.length/3+" triangles.");
+    bump("proceduralMeshes",asset);setMessage("Generated and saved "+name+" with "+geometry.vertices.length+" vertices and "+geometry.indices.length/3+" triangles.");
   };
 
   const qualityProblems=selected?runQualityCheck(selected):[];
@@ -727,6 +739,23 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
   const averageRating=ratingRows.length?ratingRows.reduce((sum,item)=>sum+item.rating,0)/ratingRows.length:(selected?.rating??0);
   const installedRows=Object.entries(store.installed).map(([id,version])=>({asset:allAssets.find(item=>item.id===id),version})).filter(item=>item.asset);
   const currentVersionFor=(asset:ProAsset)=>remoteRegistry?.assets.find(entry=>entry.id===asset.id)?.version??asset.version;
+  const analyticsData=useMemo(()=>{
+    const events=store.events??[];
+    const now=new Date();
+    const daily=Array.from({length:7},(_,index)=>{
+      const day=new Date(now);day.setHours(0,0,0,0);day.setDate(now.getDate()-(6-index));
+      const end=new Date(day);end.setDate(day.getDate()+1);
+      return {label:day.toLocaleDateString(undefined,{weekday:"short"}),date:day.toISOString().slice(0,10),count:events.filter(event=>{const at=new Date(event.at);return at>=day&&at<end;}).length};
+    });
+    const byAsset=new Map<string,{name:string;count:number;category?:AssetCategory}>();
+    for(const event of events)if(event.assetId){
+      const current=byAsset.get(event.assetId)??{name:event.assetName??event.assetId,count:0,category:event.category};
+      current.count++;byAsset.set(event.assetId,current);
+    }
+    const byCategory=new Map<string,number>();
+    for(const event of events)if(event.category)byCategory.set(event.category,(byCategory.get(event.category)??0)+1);
+    return {daily,topAssets:Array.from(byAsset.values()).sort((a,b)=>b.count-a.count).slice(0,6),categories:Array.from(byCategory.entries()).sort((a,b)=>b[1]-a[1]),recent:events.slice(-12).reverse()};
+  },[store.events]);
 
   return (
     <section className="mpx-root">
@@ -754,7 +783,14 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
         {tab==="Creator Studio"&&<div className="mpx-lab"><div className="mpx-lab-intro"><span className="mpx-eyebrow">CREATOR IDENTITY & PUBLISHING</span><h3>Creator Studio</h3><p>Manage a real creator profile, author a mesh asset, run quality checks and export a portable package or publish it to your GitHub community registry.</p></div><div className="mpx-lab-grid"><div className="mpx-panel"><h4>Creator profile</h4><label>Studio name<input value={profileName} onChange={e=>setProfileName(e.target.value)}/></label><label>Biography<textarea rows={3} value={profileBio} onChange={e=>setProfileBio(e.target.value)} placeholder="What do you create?"/></label><label>Website<input value={profileWebsite} onChange={e=>setProfileWebsite(e.target.value)} placeholder="https://…"/></label><label>Contact / social link<input value={profileContact} onChange={e=>setProfileContact(e.target.value)} placeholder="Public contact link"/></label><button onClick={()=>{updateStore({creator:{name:profileName.trim()||"My Studio",bio:profileBio,website:profileWebsite,contact:profileContact}});setMessage("Creator profile saved to this device.");}}>Save creator profile</button><hr/><h4>Publish a mesh asset</h4><label>Asset name<input value={creatorAssetName} onChange={e=>setCreatorAssetName(e.target.value)} placeholder="Modular sci-fi container"/></label><label>Description<textarea rows={2} value={creatorDescription} onChange={e=>setCreatorDescription(e.target.value)}/></label><label>Geometry<select value={creatorKind} onChange={e=>setCreatorKind(e.target.value as GeometryKind)}>{["cube","sphere","cylinder","plane","torus"].map(v=><option key={v}>{v}</option>)}</select></label><label>Base color<input type="color" value={creatorColor} onChange={e=>setCreatorColor(e.target.value)}/></label><label>Version<input value={creatorVersion} onChange={e=>setCreatorVersion(e.target.value)}/></label><label>License<select value={creatorLicense} onChange={e=>setCreatorLicense(e.target.value)}>{LICENSES.map(v=><option key={v}>{v}</option>)}</select></label><button className="primary" onClick={createCreatorAsset}>Build creator asset</button></div><div className="mpx-panel"><h4>Your creator catalog</h4><div className="mpx-install-list">{store.assets.filter(asset=>asset.author===store.creator.name).map(asset=><div key={asset.id}><div><strong>{asset.name}</strong><small>v{asset.version} · {asset.license}</small></div><button onClick={()=>{setSelectedId(asset.id);setTab("Asset Quality");}}>Quality check</button><button onClick={()=>exportPackage(asset)}>Export .forgeasset</button></div>)}</div><p className="mpx-hint">A .forgeasset package contains the real geometry and material maps, not just a marketplace card. A .forgepack adds dependency package metadata.</p></div></div></div>}
         {tab==="Asset Quality"&&<div className="mpx-lab"><div className="mpx-lab-intro"><span className="mpx-eyebrow">VALIDATION & COMPLIANCE</span><h3>Asset Quality, License & Compatibility</h3><p>Run deterministic preflight checks before installation or community publication.</p></div><div className="mpx-quality"><div><h4>{selected.name}</h4><span className={qualityProblems.length?"bad":"good"}>{qualityProblems.length?qualityProblems.length+" issue(s)":"ALL CHECKS PASSED"}</span></div>{qualityProblems.length?qualityProblems.map((problem,i)=><p key={i} className="mpx-problem">⚠ {problem}</p>):<p className="mpx-passed">✓ Semantic version, license metadata, Forge3D target, payload and dependency graph pass validation.</p>}<div className="mpx-toolsbar"><button onClick={()=>{runQualityCheck(selected);setMessage(qualityProblems.length?"Quality check found issues.":"Asset is ready for package export and publishing.");}}>Run checks again</button><button onClick={()=>exportPackage(selected)} disabled={qualityProblems.length>0}>Export validated package</button><button onClick={()=>setTab("Community")} disabled={qualityProblems.length>0}>Publish to community</button></div></div><div className="mpx-quality-grid">{allAssets.map(asset=><button key={asset.id} className={selectedId===asset.id?"selected":""} onClick={()=>setSelectedId(asset.id)}><span>{runQualityCheck(asset).length?"⚠":"✓"}</span><strong>{asset.name}</strong><small>{runQualityCheck(asset).length?runQualityCheck(asset).length+" checks failed":"Validated"}</small></button>)}</div></div>}
         {tab==="Scene Templates"&&<div className="mpx-lab"><div className="mpx-lab-intro"><span className="mpx-eyebrow">COMPLETE SCENE STARTERS</span><h3>Scene Template Library</h3><p>Templates create actual 3D objects, hierarchy entries and a generated studio environment in the current scene.</p></div><div className="mpx-template-grid"><article><div className="mpx-template-art">◈</div><h4>Product Render Stage</h4><p>Ground plane, scaled display pedestal, hero object and a neutral product environment.</p><button className="primary" onClick={()=>applyTemplate("template-product")}>Create product scene</button></article><article><div className="mpx-template-art">▦</div><h4>Architectural Blockout</h4><p>Site slab, building masses and a focal column for fast architectural composition.</p><button className="primary" onClick={()=>applyTemplate("template-architectural")}>Create architecture scene</button></article><article><div className="mpx-template-art">✧</div><h4>Sci-Fi Reactor Chamber</h4><p>Neon reactor core, crossing rings, support pillars, landing platform and a night environment map.</p><button className="primary" onClick={()=>applyTemplate("template-sci-fi")}>Create reactor scene</button></article></div></div>}
-        {tab==="Analytics"&&<div className="mpx-lab"><div className="mpx-lab-intro"><span className="mpx-eyebrow">LOCAL USAGE TELEMETRY</span><h3>Marketplace Analytics</h3><p>Actual activity recorded by this installation. Catalog sample download totals are not mixed into your statistics.</p></div><div className="mpx-analytics">{[["Scene imports",store.metrics.applied??0],["3D model imports",store.metrics.modelImports??0],["Package installs",store.metrics.installs??0],["Texture sets created",store.metrics.texturesGenerated??0],["HDRI environments",store.metrics.environments??0],["Procedural meshes",store.metrics.proceduralMeshes??0],["Creator assets",store.metrics.creatorAssets??0],["Reviews written",store.metrics.reviews??0],["Community downloads",store.metrics.communityDownloads??0],["Community publishes",store.metrics.communityPublishes??0],["Packages exported",store.metrics.exports??0],["Batch conversions",store.metrics.batchConversions??0],["Scene templates",store.metrics.templatesApplied??0],["Updates applied",store.metrics.updatesApplied??0],["Collections",Object.keys(store.collections).length]].map(([label,value])=><div key={String(label)}><strong>{Number(value).toLocaleString()}</strong><span>{label}</span></div>)}</div><button className="primary" onClick={()=>{const rows=[["metric","count"],...Object.entries(store.metrics)];downloadBlob("forge3d-marketplace-analytics.csv",rows.map(row=>row.join(",")).join("\n"),"text/csv");}}>Export analytics CSV</button></div>}
+        {tab==="Analytics"&&<div className="mpx-lab"><div className="mpx-lab-intro"><span className="mpx-eyebrow">LOCAL USAGE TELEMETRY</span><h3>Marketplace Analytics</h3><p>Actual activity recorded by this installation. Catalog sample download totals are not mixed into your statistics.</p></div><div className="mpx-analytics">{[["Scene imports",store.metrics.applied??0],["3D model imports",store.metrics.modelImports??0],["Package installs",store.metrics.installs??0],["Texture sets created",store.metrics.texturesGenerated??0],["HDRI environments",store.metrics.environments??0],["Procedural meshes",store.metrics.proceduralMeshes??0],["Creator assets",store.metrics.creatorAssets??0],["Reviews written",store.metrics.reviews??0],["Community downloads",store.metrics.communityDownloads??0],["Community publishes",store.metrics.communityPublishes??0],["Packages exported",store.metrics.exports??0],["Batch conversions",store.metrics.batchConversions??0],["Scene templates",store.metrics.templatesApplied??0],["Updates applied",store.metrics.updatesApplied??0],["Collections",Object.keys(store.collections).length]].map(([label,value])=><div key={String(label)}><strong>{Number(value).toLocaleString()}</strong><span>{label}</span></div>)}</div>
+          <div className="mpx-analytics-detail">
+            <section><h4>Activity · last 7 days</h4>{analyticsData.daily.map(day=><div className="mpx-activity-row" key={day.date}><span>{day.label}</span><div><i style={{width:(day.count?Math.max(3,day.count/Math.max(1,...analyticsData.daily.map(d=>d.count))*100):0)+"%"}}/></div><b>{day.count}</b></div>)}</section>
+            <section><h4>Most used assets</h4>{analyticsData.topAssets.length?analyticsData.topAssets.map(asset=><div className="mpx-top-asset" key={asset.name}><span>{asset.name}<small>{asset.category??"Asset"}</small></span><b>{asset.count}</b></div>):<p>No asset activity has been recorded yet.</p>}</section>
+            <section><h4>Category activity</h4>{analyticsData.categories.length?analyticsData.categories.map(([name,count])=><div className="mpx-top-asset" key={name}><span>{name}</span><b>{count}</b></div>):<p>No category activity has been recorded yet.</p>}</section>
+            <section><h4>Recent events</h4>{analyticsData.recent.length?analyticsData.recent.map(event=><div className="mpx-recent-event" key={event.id}><span>{event.assetName??event.category??"Marketplace"}<small>{event.action}</small></span><time>{new Date(event.at).toLocaleString()}</time></div>):<p>No activity yet. Import, apply, create or publish an asset to populate this log.</p>}</section>
+          </div>
+          <button className="primary" onClick={()=>{const csv=(value:string)=>'"'+value.replace(/"/g,'""')+'"';const rows=[["timestamp","action","asset_id","asset_name","category"],...store.events.map(event=>[event.at,event.action,event.assetId??"",event.assetName??"",event.category??""])];downloadBlob("forge3d-marketplace-activity.csv",rows.map(row=>row.map(value=>csv(String(value))).join(",")).join("\n"),"text/csv");}}>Export event history CSV</button></div>}
         {tab==="AI Assistant"&&<div className="mpx-lab"><div className="mpx-lab-intro"><span className="mpx-eyebrow">AI + LOCAL SEMANTIC SEARCH</span><h3>Asset Assistant</h3><p>Ask for asset recommendations, material settings, environment setups or a scene plan. Uses the configured Gemini credential; when offline, it switches to ranked local catalog matching.</p></div><div className="mpx-assistant"><textarea rows={4} value={assistantPrompt} onChange={e=>setAssistantPrompt(e.target.value)} placeholder="I need a dark brushed metal material for a sci-fi vehicle and a cool studio HDRI…"/><div><span>{geminiAvailable?"Gemini connected":"Offline semantic matching"}</span><button className="primary" disabled={assistantBusy} onClick={()=>void askAssistant()}>{assistantBusy?"Thinking…":"Ask asset assistant"}</button></div><pre>{assistantAnswer||"Recommendations and workflow guidance will appear here."}</pre></div></div>}
         <input id="mpx-hidden-package" type="file" accept=".forgeasset,.forgepack,.json" hidden onChange={e=>{const file=e.target.files?.[0];if(file)void importPackageFile(file);e.currentTarget.value="";}}/>
       </main>
