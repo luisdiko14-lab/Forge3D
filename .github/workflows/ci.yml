@@ -37,7 +37,7 @@ jobs:
           workspaces: "src-tauri -> target"
 
       - name: Install frontend dependencies
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       # ---------------------------------------------------------------
       # "Check scripts": validate every script in the repo compiles /
