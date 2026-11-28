@@ -37,7 +37,7 @@ jobs:
             if ([string]::IsNullOrWhiteSpace($version)) { $version = "0.0.0-1" }
           }
 
-          if ($version -notmatch '^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$') {
+          if ($version -notmatch '^[0-9]+[.][0-9]+[.][0-9]+(?:-[0-9A-Za-z.-]+)?(?:[+][0-9A-Za-z.-]+)?$') {
             throw "Invalid application version '$version'. Expected semantic version syntax such as 0.1.0 or 0.1.0-1."
           }
 
@@ -47,12 +47,12 @@ jobs:
           $bundleVersion = $version
           $preReleaseMatch = [regex]::Match(
             $version,
-            '^(?<base>\\d+\\.\\d+\\.\\d+)-(?<pre>[0-9A-Za-z.-]+)(?:\\+[0-9A-Za-z.-]+)?$'
+            '^(?<base>[0-9]+[.][0-9]+[.][0-9]+)-(?<pre>[0-9A-Za-z.-]+)(?:[+][0-9A-Za-z.-]+)?$'
           )
 
           if ($preReleaseMatch.Success) {
             $preRelease = $preReleaseMatch.Groups["pre"].Value
-            if ($preRelease -notmatch '^\\d+$') {
+            if ($preRelease -notmatch '^[0-9]+$') {
               $bundleVersion = "$($preReleaseMatch.Groups["base"].Value)-1"
               Write-Warning "MSI does not support text prerelease labels. Tauri will use '$bundleVersion' while the release keeps '$version'."
             } else {
