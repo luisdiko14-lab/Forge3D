@@ -1,0 +1,33 @@
+[package]
+name = "studio"
+version = "0.1.0"
+description = "Studio — a lightweight, native-speed dark IDE and 3D workspace."
+authors = ["Studio Contributors"]
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "studio_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "1"
+
+[features]
+# This feature is used for production builds or when a dev server is not
+# attached, e.g. running `cargo run --release` without the Tauri CLI.
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

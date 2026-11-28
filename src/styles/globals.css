@@ -1,0 +1,120 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  body {
+    @apply bg-studio-bg text-studio-text font-sans antialiased;
+    font-size: 13px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.2);
+  }
+}
+
+@layer components {
+  .glass-panel {
+    @apply bg-studio-panel backdrop-blur-md border border-studio-border shadow-glass-inset;
+  }
+
+  .titlebar-button {
+    @apply flex h-full w-11 items-center justify-center text-studio-textDim transition-colors hover:bg-white/5 hover:text-studio-text;
+  }
+
+  .titlebar-button-close:hover {
+    @apply bg-studio-danger text-white;
+  }
+
+  .icon-btn {
+    @apply flex h-6 w-6 items-center justify-center rounded text-studio-textDim transition-colors hover:bg-white/10 hover:text-studio-text;
+  }
+
+  .tree-row {
+    @apply flex items-center gap-1.5 rounded px-1.5 py-[3px] text-[13px] text-studio-text/90 hover:bg-white/5 cursor-pointer select-none;
+  }
+
+  .tree-row-active {
+    @apply bg-studio-accent/15 text-studio-text;
+  }
+
+  .tab {
+    @apply flex h-full items-center gap-2 border-r border-studio-border px-3 text-[13px] text-studio-textDim cursor-pointer select-none whitespace-nowrap;
+  }
+
+  .tab-active {
+    @apply bg-white/[0.06] text-studio-text border-t-2 border-t-studio-accent;
+  }
+}
+
+.md-preview h1.md-h1 {
+  @apply mb-4 mt-2 border-b border-studio-border pb-2 text-2xl font-semibold text-studio-text;
+}
+.md-preview h2.md-h2 {
+  @apply mb-3 mt-6 border-b border-studio-border pb-1 text-xl font-semibold text-studio-text;
+}
+.md-preview h3.md-h3 {
+  @apply mb-2 mt-5 text-lg font-semibold text-studio-text;
+}
+.md-preview h4.md-h4,
+.md-preview h5.md-h5,
+.md-preview h6.md-h6 {
+  @apply mb-2 mt-4 text-base font-semibold text-studio-text;
+}
+.md-preview p.md-p {
+  @apply mb-3;
+}
+.md-preview a {
+  @apply text-studio-accent underline underline-offset-2;
+}
+.md-preview ul.md-ul {
+  @apply mb-3 ml-5 list-disc space-y-1;
+}
+.md-preview ol.md-ol {
+  @apply mb-3 ml-5 list-decimal space-y-1;
+}
+.md-preview blockquote.md-blockquote {
+  @apply mb-3 border-l-2 border-studio-accent2/60 pl-3 italic text-studio-textDim;
+}
+.md-preview code.md-inline-code {
+  @apply rounded bg-white/10 px-1.5 py-0.5 font-mono text-[12px] text-studio-accent2;
+}
+.md-preview pre.md-code-block {
+  @apply mb-4 overflow-x-auto rounded-md border border-studio-border bg-black/40 p-3 font-mono text-[12px];
+}
+.md-preview hr.md-hr {
+  @apply my-4 border-studio-border;
+}
+.md-preview img {
+  @apply my-2 max-w-full rounded;
+}
+
+/* drag region for the custom titlebar */
+.titlebar-drag {
+  -webkit-app-region: drag;
+}
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
+}
