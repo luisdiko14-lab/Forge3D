@@ -140,6 +140,7 @@ export function AssistantPanel({ selectedCode, onInsertCode }: AssistantPanelPro
   };
 
   const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant" && message.text.trim())?.text ?? "";
+  const insertableCode = lastAssistant.match(/\\x60\\x60\\x60[^\\n]*\\n([\\s\\S]*?)\\n\\x60\\x60\\x60/)?.[1] ?? "";
 
   return (
     <section className="assistant-panel">
@@ -171,7 +172,7 @@ export function AssistantPanel({ selectedCode, onInsertCode }: AssistantPanelPro
           <div className="assistant-quick-actions">
             <button disabled={!selectedCode.trim() || sending} onClick={() => askAboutSelection("explain")}>Explain selection</button>
             <button disabled={!selectedCode.trim() || sending} onClick={() => askAboutSelection("fix")}>Fix selected code</button>
-            <button disabled={!lastAssistant || sending} onClick={() => onInsertCode(lastAssistant)}>Insert response</button>
+            <button disabled={!insertableCode || sending} onClick={() => onInsertCode(insertableCode)}>Insert code at cursor</button>
           </div>
           <div className="assistant-messages" ref={scrollRef}>
             {messages.length === 0 && (
