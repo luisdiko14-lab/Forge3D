@@ -60,7 +60,11 @@ Forge3D/
 │       ├── lib.rs                  # Tauri Builder, plugin + command registry
 │       └── commands/
 │           ├── mod.rs
-│           └── fs.rs                # read_dir_tree, read/write/create/rename/delete
+│           ├── fs.rs                # read_dir_tree, read/write/create/rename/delete
+│           ├── terminal.rs          # PTY sessions, shell I/O and resize
+│           ├── sdk.rs               # allowlisted winget installers + progress
+│           ├── mesh.rs              # OBJ/GLB/STL import, OBJ/STL export
+│           └── ai.rs                # Gemini model discovery, secure key, streaming
 ├── src/                             # Frontend (React + TypeScript)
 │   ├── main.tsx                     # React root, Monaco worker bootstrap
 │   ├── App.tsx                      # Shell layout + editor/tab/file state
@@ -154,7 +158,7 @@ npm run tauri build   # produces NSIS + MSI installers under src-tauri/target/re
 - Integrated bottom panel with PowerShell/CMD/Bash launch buttons and `Ctrl+`` toggle shortcut.
 - Windows CI and release workflows install dependencies with `npm install` so the new xterm packages are resolved into the lockfile during the build.
 
-The existing Phase 1 editor, file explorer, save behavior, and release packaging are retained. The Windows CI workflow validates TypeScript, Vite, Rust check/clippy/formatting, then builds and smoke-tests the app and installer.
+The existing Phase 1 editor, file explorer, save behavior, and release packaging are retained. The Windows CI workflow validates TypeScript and Vite, formats the Rust sources, runs Rust check/clippy, then builds and smoke-tests the app and installer.
 
 ## 6. Phase 3 — Extensions & SDK Manager: implementation landed
 
