@@ -1,6 +1,6 @@
 import { IconCube, IconFiles, IconPuzzle, IconSearch, IconSettings, IconSparkle } from "@/components/icons";
 
-export type ActivityView = "explorer" | "search" | "modeler" | "extensions" | "assistant";
+export type ActivityView = "explorer" | "search" | "modeler" | "marketplace" | "extensions" | "assistant";
 
 interface ActivityBarProps {
   active: ActivityView;
@@ -12,6 +12,7 @@ const items: { id: ActivityView; label: string; Icon: typeof IconFiles }[] = [
   { id: "explorer", label: "Explorer", Icon: IconFiles },
   { id: "search", label: "Search", Icon: IconSearch },
   { id: "modeler", label: "3D Modeler", Icon: IconCube },
+  { id: "marketplace", label: "Asset Marketplace", Icon: IconCube },
   { id: "extensions", label: "Extensions & SDKs", Icon: IconPuzzle },
   { id: "assistant", label: "AI Assistant", Icon: IconSparkle },
 ];
