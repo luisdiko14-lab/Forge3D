@@ -29,12 +29,10 @@ This repository is being built **iteratively, phase by phase**. Each phase is fu
 │  │                     Rust Core (Tauri v2 host)                 │◄─┘      │
 │  │                                                                 │        │
 │  │  commands/fs.rs        — file tree, read/write/create/rename    │        │
-│  │  commands/pty.rs*      — ConPTY process spawn, I/O, resize      │        │
-│  │  commands/toolchain.rs*— SDK/installer download + silent exec   │        │
-│  │  commands/mesh.rs*     — .obj/.glb/.stl parse + serialize       │        │
-│  │  commands/ai.rs*       — Gemini REST bridge, key storage        │        │
-│  │                                                                 │        │
-│  │  * = later phase (see Roadmap)                                 │        │
+│  │  commands/terminal.rs  — ConPTY process spawn, I/O, resize      │        │
+│  │  commands/sdk.rs       — winget SDK install + progress events   │        │
+│  │  commands/mesh.rs      — OBJ/GLB/STL parse + OBJ/STL export     │        │
+│  │  commands/ai.rs        — Gemini REST bridge + Windows key vault │        │
 │  └──────────────────────────────────────────────────────────────┘        │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
@@ -78,6 +76,9 @@ Forge3D/
 │   │   ├── MarkdownPreview.tsx        # Live rendered Markdown pane
 │   │   ├── StatusBar.tsx              # Language / line count / dirty state
 │   │   ├── TerminalPanel.tsx          # xterm.js sessions, shell tabs and resize
+│   │   ├── ExtensionsPanel.tsx        # SDK installer cards + live logs/progress
+│   │   ├── ModelerPanel.tsx           # Three.js scene editor + model import/export
+│   │   ├── AssistantPanel.tsx         # Gemini chat, model selector and code actions
 │   │   └── icons.tsx                  # Inline SVG icon set
 │   ├── hooks/
 │   │   └── useWorkspaceApi.ts         # Typed wrappers over Tauri commands
@@ -96,7 +97,7 @@ Forge3D/
 
 ---
 
-## 3. Tech Stack (Phase 1 slice)
+## 3. Tech Stack
 
 | Layer | Technology |
 |---|---|
@@ -106,7 +107,7 @@ Forge3D/
 | Code editor | Monaco Editor (bundled locally, workers self-hosted — no CDN) |
 | Languages wired up | TS/JS, Python, Rust, C#, HTML/CSS/SCSS/LESS, JSON, Markdown (+ live preview), YAML, Shell, PowerShell, SQL, XML |
 
-Later phases add: `portable-pty`/ConPTY + xterm.js (terminal), `three` / `@react-three/fiber` (3D viewport), a Gemini REST client (AI assistant), and the Extensions/SDK installer manager.
+The full stack now includes `portable-pty`, xterm.js, `winget` installer orchestration, `three` / React Three Fiber, Rust mesh parsers, `reqwest` Gemini streaming, and Windows Credential Manager integration.
 
 ---
 
@@ -155,11 +156,29 @@ npm run tauri build   # produces NSIS + MSI installers under src-tauri/target/re
 
 The existing Phase 1 editor, file explorer, save behavior, and release packaging are retained. The Windows CI workflow validates TypeScript, Vite, Rust check/clippy/formatting, then builds and smoke-tests the app and installer.
 
-## 6. Roadmap (next phases)
+## 6. Phase 3 — Extensions & SDK Manager: implementation landed
 
-1. **Phase 2 — Real integrated terminal.** `portable-pty`/ConPTY backend in Rust, xterm.js frontend, multi-tab terminals, resize/SIGWINCH handling, ANSI + shell history.
-2. **Phase 3 — Extensions & SDK manager.** One-click silent installers (`winget` / `/quiet` MSI/EXE flags) for .NET 10, Python 3, Node.js, Rust, Git & C/C++ build tools, with a live progress-card UI streaming bytes/percent/stage and automatic `PATH` refresh.
-2. **Phase 4 — Integrated 3D modeler.** React Three Fiber viewport, transform gizmos, primitive spawner, wireframe/solid toggle, and a Rust mesh parser/serializer for `.obj` / `.glb` / `.stl` import-export.
-3. **Phase 5 — AI assistant bridge.** Gemini REST client (Rust async or Python sidecar), local API-key storage, model selector, streaming chat, "Insert at Cursor" / "Explain-Fix Selected".
+- One-click Windows Package Manager installs for .NET 10 SDK, Python 3.13, Node.js LTS, Rustup/Cargo, Git and Visual Studio C++ Build Tools.
+- Package IDs and installer arguments are allowlisted in Rust; arbitrary commands and package identifiers cannot be supplied by the frontend.
+- Installers run on background worker threads. Stdout/stderr diagnostics are streamed to the UI with stage detection and real percentages when winget emits them.
+- Process PATH is refreshed from Windows environment settings after successful installs. Existing terminals should be restarted to inherit it.
+- The GUI shows per-tool status, indeterminate progress when the installer does not publish a percentage, and diagnostic output. Winget does not reliably expose downloaded byte counts, so the interface does not fabricate byte-level progress.
 
-Each phase lands as its own complete, compiling, production-quality slice.
+## 7. Phase 4 — Integrated 3D Modeler: implementation landed
+
+- React Three Fiber / Three.js real-time viewport with orbit, pan and zoom controls, move/rotate/scale transform gizmos, and cube/sphere/cylinder/plane primitives.
+- Scene hierarchy, selection, transform inspector, delete action, and solid/wireframe shading.
+- Rust imports OBJ, STL, glTF and GLB mesh geometry. Rust exports OBJ and STL; Three.js GLTFExporter writes binary GLB files through the native file command.
+
+## 8. Phase 5 — Gemini AI Assistant: implementation landed
+
+- Gemini API key is stored using the Windows Credential Manager via the OS keyring; it is not written to project files or frontend storage.
+- Available generation models are discovered from the Gemini API and exposed in a selector.
+- Gemini streaming responses are forwarded to the UI through Tauri events.
+- Monaco selection can be sent for explanation or repair, and fenced code from an assistant response can be inserted at the saved editor cursor position.
+
+## 9. Remaining engineering verification
+
+The source and release workflow are committed, but the new Rust dependencies and Windows-specific features still need a successful Windows Actions build before these phases can be called compile-verified. Use `npm install`, then `npm run tauri dev` on Windows with Rust stable and WebView2 installed.
+
+Each phase is committed directly to `main` and retains the Phase 1 editor and filesystem modules.
