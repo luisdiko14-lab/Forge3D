@@ -125,7 +125,6 @@ export function ModelerPanel() {
   const [wireframe, setWireframe] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("Create a primitive or import an existing mesh.");
-  const sceneRef = useRef<THREE.Scene | null>(null);
 
   const addPrimitive = (kind: Exclude<PrimitiveKind, "imported">) => {
     const data = geometryData(kind);
@@ -239,7 +238,7 @@ export function ModelerPanel() {
       </header>
       <div className="modeler-workspace">
         <div className="modeler-viewport">
-          <Canvas camera={{ position: [5, 4, 7], fov: 48 }} onCreated={({ scene }) => { sceneRef.current = scene; }}>
+          <Canvas camera={{ position: [5, 4, 7], fov: 48 }}>
             <color attach="background" args={["#0b1019"]} />
             <ambientLight intensity={0.8} />
             <directionalLight position={[5, 8, 5]} intensity={2.2} />
