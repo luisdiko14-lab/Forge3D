@@ -140,7 +140,7 @@ export function AssistantPanel({ selectedCode, onInsertCode }: AssistantPanelPro
   };
 
   const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant" && message.text.trim())?.text ?? "";
-  const insertableCode = lastAssistant.match(/\\x60\\x60\\x60[^\\n]*\\n([\\s\\S]*?)\\n\\x60\\x60\\x60/)?.[1] ?? "";
+  const insertableCode = lastAssistant.match(/\x60{3}[^\n]*\n([\s\S]*?)\n\x60{3}/)?.[1] ?? "";
 
   return (
     <section className="assistant-panel">
