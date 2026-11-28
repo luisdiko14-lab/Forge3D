@@ -402,10 +402,10 @@
 .sdk-progress-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #6e8cff, #b08bff); transition: width .25s ease; }
 .sdk-progress-indeterminate { width: 36%; animation: sdk-progress-slide 1.45s ease-in-out infinite alternate; }
 .sdk-progress-error { background: #f27c8c; }
+.sdk-log-list { display: flex; flex-direction: column; gap: 3px; margin-top: 7px; }
 .sdk-log {
   display: -webkit-box;
   overflow: hidden;
-  margin-top: 7px;
   color: #6f7b93;
   font-family: "Cascadia Code", Consolas, monospace;
   font-size: 9px;
