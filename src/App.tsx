@@ -5,6 +5,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { TabBar } from "@/components/TabBar";
 import { EditorArea } from "@/components/EditorArea";
 import { StatusBar } from "@/components/StatusBar";
+import { TerminalPanel } from "@/components/TerminalPanel";
 import { pickFolder, readDirTree, readTextFile, writeTextFile } from "@/hooks/useWorkspaceApi";
 import type { EditorTab, FsEntry } from "@/types/workspace";
 import { languageForPath } from "@/types/workspace";
@@ -21,6 +22,7 @@ export default function App() {
   const [isLoadingFolder, setIsLoadingFolder] = useState(false);
   const [tabs, setTabs] = useState<EditorTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  const [isTerminalOpen, setIsTerminalOpen] = useState(false);
 
   const activeTab = useMemo(() => tabs.find((t) => t.id === activeTabId) ?? null, [tabs, activeTabId]);
 
@@ -115,6 +117,10 @@ export default function App() {
         e.preventDefault();
         if (activeTabId) handleCloseTab(activeTabId);
       }
+      if (mod && e.key === "`") {
+        e.preventDefault();
+        setIsTerminalOpen((open) => !open);
+      }
       if (mod && e.key.toLowerCase() === "o") {
         e.preventDefault();
         handleOpenFolder();
@@ -142,8 +148,23 @@ export default function App() {
           />
         )}
         <main className="flex min-w-0 flex-1 flex-col">
-          <TabBar tabs={tabs} activeTabId={activeTabId} onSelect={setActiveTabId} onClose={handleCloseTab} />
-          <EditorArea tab={activeTab} onChange={handleChange} onSave={handleSave} />
+          <div className="flex min-h-0 items-center border-b border-studio-border">
+            <div className="min-w-0 flex-1">
+              <TabBar tabs={tabs} activeTabId={activeTabId} onSelect={setActiveTabId} onClose={handleCloseTab} />
+            </div>
+            <button
+              className={`mx-2 flex h-7 shrink-0 items-center gap-2 rounded px-2 text-[11px] transition-colors hover:bg-white/10 ${isTerminalOpen ? "text-studio-accent" : "text-studio-textDim"}`}
+              onClick={() => setIsTerminalOpen((open) => !open)}
+              title="Toggle integrated terminal (Ctrl+backtick)"
+              aria-pressed={isTerminalOpen}
+            >
+              <span>›_</span> Terminal
+            </button>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col">
+            <EditorArea tab={activeTab} onChange={handleChange} onSave={handleSave} />
+          </div>
+          {isTerminalOpen && <TerminalPanel cwd={root?.path ?? null} onClose={() => setIsTerminalOpen(false)} />}
         </main>
       </div>
       <StatusBar tab={activeTab} />
