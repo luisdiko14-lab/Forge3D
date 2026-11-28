@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Canvas } from "@react-three/fiber";
-import { OrbitControls, Environment, ContactShadows } from "@react-three/drei";
+import { OrbitControls, ContactShadows } from "@react-three/drei";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -27,7 +27,7 @@ const seedAssets: Asset[] = [
   { id:"fabric", name:"Woven Fabric 2K", category:"Textures", shape:"plane", color:"#b78f83", author:"Mira Materials", version:"1.0.1", size:"8 MB", license:"CC0 · Public domain", compatibility:"Forge3D 0.1+", rating:4.6, downloads:5120, tags:["2k","fabric","seamless"], price:"Free", updated:"2026-11-16", roughness:.95, metalness:0, dependencies:[] },
   { id:"sci-fi-pack", name:"Sci-Fi Starter Pack", category:"Packs", shape:"cube", color:"#6d8cff", author:"Forge3D", version:"1.0.0", size:"8.6 MB", license:"CC0 · Public domain", compatibility:"Forge3D 0.1+", rating:4.9, downloads:14020, tags:["pack","sci-fi","starter"], price:"Free", updated:"2026-11-26", roughness:.4, metalness:.45, dependencies:["neon-crate","obsidian"] },
   { id:"nature-pack", name:"Mini Nature Pack", category:"Packs", shape:"sphere", color:"#78b58d", author:"Green Pixel", version:"1.2.0", size:"6.2 MB", license:"CC BY 4.0", compatibility:"Forge3D 0.1+", rating:4.8, downloads:8230, tags:["pack","nature","starter"], price:"Free", updated:"2026-11-19", roughness:.7, metalness:0, dependencies:["crystal"] },
-  { id:"product-scene", name:"Product Showcase Scene", category:"Templates", shape:"cylinder", color:"#a9b9dc", author:"Forge3D", version:"1.0.0", size:"1.2 MB", license:"CC0 · Public domain", compatibility:"Forge3D 0.1+", rating:4.9, downloads:6800, tags:["template","product","studio"], price:"Free", updated:"2026-11-22", roughness:.3, metalness:.2, dependencies:["studio-hdri","arctic-ceramic"] },
+  { id:"product-scene", name:"Product Showcase Scene", category:"Templates", shape:"cylinder", color:"#a9b9dc", author:"Forge3D", version:"1.0.0", size:"1.2 MB", license:"CC0 · Public domain", compatibility:"Forge3D 0.1+", rating:4.9, downloads:6800, tags:["template","product","studio"], price:"Free", updated:"2026-11-22", roughness:.3, metalness:.2, dependencies:["studio-hdri","ceramic"] },
   { id:"orb", name:"Energy Orb", category:"Models", shape:"sphere", color:"#5bd8cf", author:"Nova Works", version:"1.0.0", size:"96 KB", license:"CC BY 4.0", compatibility:"Forge3D 0.1+", rating:4.8, downloads:10330, tags:["sci-fi","orb","glow"], price:"Free", updated:"2026-11-27", roughness:.12, metalness:.45, dependencies:[] },
   { id:"column", name:"Modern Column", category:"Models", shape:"cylinder", color:"#b8c1d5", author:"Arch Kit", version:"1.0.0", size:"72 KB", license:"CC0 · Public domain", compatibility:"Forge3D 0.1+", rating:4.5, downloads:3980, tags:["architecture","column"], price:"Free", updated:"2026-11-12", roughness:.55, metalness:.08, dependencies:[] },
   { id:"ground", name:"Modular Ground Tile", category:"Models", shape:"plane", color:"#718b78", author:"Green Pixel", version:"1.0.0", size:"42 KB", license:"CC0 · Public domain", compatibility:"Forge3D 0.1+", rating:4.7, downloads:6120, tags:["environment","tile","modular"], price:"Free", updated:"2026-11-20", roughness:.85, metalness:0, dependencies:[] }
@@ -72,7 +72,6 @@ function AssetPreview({ asset, large = false }: { asset: Asset; large?: boolean 
         <pointLight position={[-3, 1, -2]} color={asset.color} intensity={5} />
         <PreviewObject asset={asset} />
         <OrbitControls enablePan={false} autoRotate autoRotateSpeed={1.2} enableZoom={false} />
-        <Environment preset="city" />
         <ContactShadows position={[0, -1, 0]} opacity={.3} scale={4} blur={2.5} />
       </Canvas>
     </div>
@@ -219,7 +218,7 @@ export function MarketplacePanel({ onOpenModeler }: { onOpenModeler: () => void 
             {tab === "Creators" && <div className="market-section-heading"><div><span className="market-eyebrow">COMMUNITY CATALOG</span><h2>Creator assets</h2><p>Browse bundled and locally-created listings.</p></div></div>}
             {tab === "Favorites" && <div className="market-section-heading"><div><span className="market-eyebrow">YOUR LIBRARY</span><h2>Saved assets & collections</h2><p>Favorites are stored locally on this device.</p></div></div>}
             {tab === "Favorites" && <div className="market-collection-tools"><input value={collectionName} onChange={event => setCollectionName(event.target.value)} placeholder="New collection name"/><button onClick={addCollection}>Create collection</button><span>{stored.collections.join(" · ")}</span></div>}
-            {tab === "Discover" && <div className="market-feature-grid">{assets.filter(asset => ["neon-crate","ceramic","sunset-hdri","sci-fi-pack"].includes(asset.id)).map(renderCard)}</div>}
+            {tab === "Discover" && <div className="market-feature-grid">{visible.slice(0, 8).map(renderCard)}</div>}
             {tab !== "Discover" && <div className="market-grid">{visible.filter(asset => tab !== "Creators" || asset.author !== "Forge3D").map(renderCard)}</div>}
             {visible.length === 0 && tab !== "Discover" && <div className="market-empty"><span>◇</span><strong>No matching assets</strong><p>Try another search or category.</p></div>}
             {tab === "Favorites" && stored.favorites.length > 0 && <div className="market-section-heading"><div><h2>License & compatibility check</h2><p>Review permissions before using assets in a project.</p></div></div>}
