@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version label to use for a manual build (e.g. 0.1.0-dev)"
+        description: "Version label to use for a manual build (e.g. 0.1.0-1; MSI prerelease numbers must be numeric)"
         required: false
-        default: "0.0.0-dev"
+        default: "0.0.0-1"
 
 permissions:
   contents: write
@@ -34,15 +34,39 @@ jobs:
             $version = $env:GITHUB_REF -replace "refs/tags/v", ""
           } else {
             $version = $env:INPUT_VERSION
-            if ([string]::IsNullOrWhiteSpace($version)) { $version = "0.0.0-dev" }
+            if ([string]::IsNullOrWhiteSpace($version)) { $version = "0.0.0-1" }
           }
 
-          if ($version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$') {
-            throw "Invalid application version '$version'. Expected semantic version syntax such as 0.1.0 or 0.1.0-dev."
+          if ($version -notmatch '^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$') {
+            throw "Invalid application version '$version'. Expected semantic version syntax such as 0.1.0 or 0.1.0-1."
+          }
+
+          # Windows MSI package versions only accept a numeric prerelease identifier
+          # from 0 through 65535. Preserve the requested label for release/artifact
+          # naming, while using an MSI-compatible Tauri version for the actual build.
+          $bundleVersion = $version
+          $preReleaseMatch = [regex]::Match(
+            $version,
+            '^(?<base>\\d+\\.\\d+\\.\\d+)-(?<pre>[0-9A-Za-z.-]+)(?:\\+[0-9A-Za-z.-]+)?$'
+          )
+
+          if ($preReleaseMatch.Success) {
+            $preRelease = $preReleaseMatch.Groups["pre"].Value
+            if ($preRelease -notmatch '^\\d+$') {
+              $bundleVersion = "$($preReleaseMatch.Groups["base"].Value)-1"
+              Write-Warning "MSI does not support text prerelease labels. Tauri will use '$bundleVersion' while the release keeps '$version'."
+            } else {
+              $preReleaseNumber = [long]0
+              if (-not [long]::TryParse($preRelease, [ref]$preReleaseNumber) -or $preReleaseNumber -gt 65535) {
+                throw "MSI prerelease number '$preRelease' must be between 0 and 65535."
+              }
+            }
           }
 
           "value=$version" >> $env:GITHUB_OUTPUT
-          Write-Host "Resolved version: $version"
+          "tauri_version=$bundleVersion" >> $env:GITHUB_OUTPUT
+          Write-Host "Release version label: $version"
+          Write-Host "Tauri/Windows installer version: $bundleVersion"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -74,7 +98,7 @@ jobs:
       - name: Build Tauri application (NSIS + MSI bundles)
         shell: pwsh
         env:
-          APP_VERSION: ${{ steps.version.outputs.value }}
+          APP_VERSION: ${{ steps.version.outputs.tauri_version }}
         run: |
           # Avoid passing inline JSON through PowerShell's native argument parser.
           # Tauri accepts a path to a JSON config overlay, so create one in RUNNER_TEMP.
