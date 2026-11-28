@@ -6,6 +6,8 @@ import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
+import { EXRLoader } from "three/examples/jsm/loaders/EXRLoader.js";
 
 type AssetCategory = "Models" | "Materials" | "HDRI" | "Textures" | "Packs" | "Templates";
 type GeometryKind = "cube" | "sphere" | "cylinder" | "plane" | "torus" | "imported";
@@ -17,6 +19,7 @@ type ProAsset = {
   color: string; roughness: number; metalness: number; author: string; version: string;
   license: string; compatibility: string; dependencies: string[]; tags: string[];
   updatedAt: string; textureDataUrl?: string; normalDataUrl?: string; roughnessDataUrl?: string;
+  environmentData?: { width: number; height: number; data: string };
   vertices?: number[][]; indices?: number[]; rating?: number; reviews?: Review[];
 };
 type Creator = { name: string; bio: string; website: string; contact: string };
@@ -243,6 +246,33 @@ function makeHdri(preset: string) {
   }
   return canvas.toDataURL("image/jpeg",.92);
 }
+function encodeFloat32(data: Float32Array) {
+  const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunk) binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunk, bytes.length)));
+  return btoa(binary);
+}
+function decodeFloat32(value: string) {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  if (bytes.byteLength % 4 !== 0) throw new Error("HDR environment payload is corrupt.");
+  return new Float32Array(bytes.buffer);
+}
+function environmentThumbnail(data: Float32Array, width: number, height: number) {
+  const canvas = document.createElement("canvas"); canvas.width = width; canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Could not create HDR preview.");
+  const image = context.createImageData(width, height);
+  for (let i = 0; i < width * height; i++) {
+    const p = i * 4, r = Math.max(0, data[p]), g = Math.max(0, data[p + 1]), b = Math.max(0, data[p + 2]);
+    const tone = (v: number) => Math.round(Math.pow(v / (1 + v), 1 / 2.2) * 255);
+    image.data[p] = tone(r); image.data[p + 1] = tone(g); image.data[p + 2] = tone(b); image.data[p + 3] = 255;
+  }
+  context.putImageData(image, 0, 0);
+  return canvas.toDataURL("image/jpeg", .9);
+}
 function PreviewMesh({ asset }: { asset: ProAsset }) {
   const geometry=useMemo(()=> {
     if(asset.vertices?.length) { const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(asset.vertices.flat(),3)); g.setIndex(asset.indices??[]); g.computeVertexNormals(); return g; }
@@ -274,6 +304,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
   const [proceduralMetalness,setProceduralMetalness]=useState(.28);
   const [hdriPreset,setHdriPreset]=useState("Studio");
   const [hdriData,setHdriData]=useState("");
+  const [hdriEnvironmentData,setHdriEnvironmentData]=useState<ProAsset["environmentData"]>();
   const [creatorAssetName,setCreatorAssetName]=useState("");
   const [creatorDescription,setCreatorDescription]=useState("");
   const [creatorKind,setCreatorKind]=useState<GeometryKind>("cube");
@@ -350,7 +381,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
     }
     else if(asset.category==="HDRI") {
       const preset=asset.tags.includes("sunset")?"Sunset":asset.tags.includes("night")?"Night":"Studio";
-      dispatchToModeler("forge3d:marketplace-apply-hdri",{name:asset.name,dataUrl:asset.textureDataUrl||makeHdri(preset)});
+      dispatchToModeler("forge3d:marketplace-apply-hdri",{name:asset.name,dataUrl:asset.textureDataUrl||makeHdri(preset),environmentData:asset.environmentData});
     }
     else if(asset.category==="Templates")applyTemplate(asset.id);
     else if(asset.category==="Packs")installAsset(asset);
@@ -409,6 +440,12 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
     }
     if(asset.category==="Models"&&asset.kind==="imported"&&(!asset.vertices?.length||!asset.indices?.length))throw new Error("Imported model package has no mesh geometry.");
     if(asset.category==="Textures"&&asset.textureDataUrl&&!asset.textureDataUrl.startsWith("data:image/"))throw new Error("Texture map payload is not an image data URL.");
+    if(asset.environmentData){
+      const env=asset.environmentData;
+      if(asset.category!=="HDRI"||!Number.isInteger(env.width)||!Number.isInteger(env.height)||env.width<1||env.height<1||env.width*env.height>16_777_216||typeof env.data!=="string")throw new Error("HDR environment dimensions or payload are invalid.");
+      const decoded=decodeFloat32(env.data);
+      if(decoded.length!==env.width*env.height*4)throw new Error("HDR environment must contain four floating-point channels per pixel.");
+    }
     return asset as ProAsset;
   };
   const importPackageFile=async(file:File)=>{
@@ -488,11 +525,32 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
     }catch(error){setMessage("Texture import failed: "+String(error));}
   };
   const generateEnvironment=()=>{
-    try{const data=makeHdri(hdriPreset);setHdriData(data);bump("environments");setMessage("Generated 1024×512 equirectangular "+hdriPreset+" lighting environment.");}catch(error){setMessage(String(error));}
+    try{const data=makeHdri(hdriPreset);setHdriData(data);setHdriEnvironmentData(undefined);bump("environments");setMessage("Generated 1024×512 equirectangular "+hdriPreset+" lighting environment.");}catch(error){setMessage(String(error));}
+  };
+  const importHdriFile=async(file:File)=>{
+    try{
+      const buffer=await file.arrayBuffer();
+      const extension=file.name.split(".").pop()?.toLowerCase();
+      const parsed=extension==="hdr"?new RGBELoader().parse(buffer):extension==="exr"?new EXRLoader().setDataType(THREE.FloatType).parse(buffer):null;
+      if(!parsed)throw new Error("Choose a Radiance .hdr or OpenEXR .exr file.");
+      const width=parsed.width,height=parsed.height;
+      if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>16_777_216)throw new Error("Environment dimensions are invalid or exceed the 16-megapixel safety limit.");
+      const source=parsed.data as Float32Array;
+      if(!(source instanceof Float32Array))throw new Error("The HDR decoder did not return 32-bit floating-point pixels.");
+      const pixels=width*height;
+      let rgba:Float32Array;
+      if(source.length===pixels*4)rgba=source;
+      else if(source.length===pixels*3){rgba=new Float32Array(pixels*4);for(let i=0;i<pixels;i++){rgba[i*4]=source[i*3];rgba[i*4+1]=source[i*3+1];rgba[i*4+2]=source[i*3+2];rgba[i*4+3]=1;}}
+      else throw new Error("Unsupported HDR channel layout: expected RGB or RGBA pixels.");
+      const environmentData={width,height,data:encodeFloat32(rgba)};
+      const preview=environmentThumbnail(rgba,width,height);
+      setHdriEnvironmentData(environmentData);setHdriData(preview);
+      setMessage("Imported "+file.name+" as a "+width+"×"+height+" floating-point HDR environment. Full precision is retained in the asset package.");
+    }catch(error){setMessage("HDR/EXR import failed: "+String(error));}
   };
   const saveEnvironment=()=>{
     if(!hdriData){setMessage("Generate an environment before saving.");return;}
-    const asset:ProAsset={id:"hdri-"+Date.now(),name:hdriPreset+" Environment",description:"Generated equirectangular lighting environment for scene reflections and background.",category:"HDRI",kind:"sphere",color:"#a4b5d4",roughness:.8,metalness:0,author:store.creator.name,version:"1.0.0",license:"CC0 · Public domain",compatibility:"Forge3D 0.1+",dependencies:[],tags:["hdri","procedural",hdriPreset.toLowerCase()],updatedAt:new Date().toISOString(),textureDataUrl:hdriData};
+    const asset:ProAsset={id:"hdri-"+Date.now(),name:hdriPreset+" Environment",description:hdriEnvironmentData?"Imported floating-point HDR/EXR environment for physically based reflections and scene background.":"Generated equirectangular lighting environment for scene reflections and background.",category:"HDRI",kind:"sphere",color:"#a4b5d4",roughness:.8,metalness:0,author:store.creator.name,version:"1.0.0",license:"CC0 · Public domain",compatibility:"Forge3D 0.1+",dependencies:[],tags:["hdri",hdriEnvironmentData?"imported-float":"procedural",hdriPreset.toLowerCase()],updatedAt:new Date().toISOString(),textureDataUrl:hdriData,environmentData:hdriEnvironmentData};
     addAsset(asset);setSelectedId(asset.id);setMessage("Saved generated environment into the offline HDRI library.");bump("environments",asset);
   };
   const runQualityCheck=(asset:ProAsset)=>{
@@ -777,7 +835,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
         </div>}
         {tab==="Procedural Generator"&&<div className="mpx-lab"><div className="mpx-lab-intro"><span className="mpx-eyebrow">PARAMETRIC GEOMETRY WORKSHOP</span><h3>Procedural Asset Generator</h3><p>Generate editable meshes at configurable subdivision density, preview their geometry and PBR response, then save the result into your local library and insert it into the current scene.</p></div><div className="mpx-lab-grid"><div className="mpx-panel"><label>Base geometry<select value={proceduralKind} onChange={e=>setProceduralKind(e.target.value as GeometryKind)}>{["cube","sphere","cylinder","plane","torus"].map(kind=><option key={kind} value={kind}>{kind}</option>)}</select></label><label>Mesh detail<input type="range" min="8" max="96" step="4" value={proceduralDetail} onChange={e=>setProceduralDetail(Number(e.target.value))}/><output>{proceduralDetail} segments</output></label><label>Surface color<input type="color" value={creatorColor} onChange={e=>setCreatorColor(e.target.value)}/></label><label>Roughness<input type="range" min="0" max="1" step=".01" value={proceduralRoughness} onChange={e=>setProceduralRoughness(Number(e.target.value))}/><output>{proceduralRoughness.toFixed(2)}</output></label><label>Metalness<input type="range" min="0" max="1" step=".01" value={proceduralMetalness} onChange={e=>setProceduralMetalness(Number(e.target.value))}/><output>{proceduralMetalness.toFixed(2)}</output></label><button className="primary" onClick={createProcedural}>Generate, save and add to scene</button></div><div className="mpx-preview"><Canvas camera={{position:[2.8,2.2,3.3],fov:38}}><color attach="background" args={["#101725"]}/><ambientLight intensity={1.1}/><directionalLight position={[4,5,4]} intensity={2}/><PreviewMesh asset={{id:"procedural-preview",name:"Procedural preview",description:"",category:"Models",kind:proceduralKind,color:creatorColor,roughness:proceduralRoughness,metalness:proceduralMetalness,author:"Preview",version:"1.0.0",license:"CC0 · Public domain",compatibility:"Forge3D 0.1+",dependencies:[],tags:[],updatedAt:""}}/><OrbitControls autoRotate enablePan={false}/></Canvas></div></div></div>}
         {tab==="Texture Studio"&&<div className="mpx-lab"><div className="mpx-lab-intro"><span className="mpx-eyebrow">PROCEDURAL PBR AUTHORING</span><h3>Texture Studio</h3><p>Create seamless 512×512 albedo, tangent-space normal and roughness maps. Save the complete set in your offline library or apply it directly to a selected mesh.</p></div><div className="mpx-lab-grid"><div className="mpx-panel"><label>Pattern family<select value={texturePattern} onChange={e=>setTexturePattern(e.target.value)}>{["Noise","Marble","Wood","Fabric","Tiles","Bricks","Metal"].map(item=><option key={item}>{item}</option>)}</select></label><label>Primary color<input type="color" value={textureA} onChange={e=>setTextureA(e.target.value)}/></label><label>Secondary color<input type="color" value={textureB} onChange={e=>setTextureB(e.target.value)}/></label><label>Pattern frequency <input type="range" min="1" max="16" value={textureScale} onChange={e=>setTextureScale(Number(e.target.value))}/><output>{textureScale}</output></label><label>Roughness <input type="range" min="0" max="1" step=".01" value={textureRoughness} onChange={e=>setTextureRoughness(Number(e.target.value))}/><output>{textureRoughness.toFixed(2)}</output></label><label className="mpx-filebutton">Import image<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const file=e.target.files?.[0];if(file)void importTextureImage(file);e.currentTarget.value="";}}/></label><button className="primary" onClick={generateTexture}>Generate PBR maps</button><button disabled={!textureMaps} onClick={saveTextureAsset}>Save texture set to library</button><button disabled={!textureMaps} onClick={()=>dispatchToModeler("forge3d:marketplace-apply-texture",{name:"Texture Studio",textureDataUrl:textureMaps?.albedo,normalDataUrl:textureMaps?.normal,roughnessDataUrl:textureMaps?.roughness})}>Apply maps to selected object</button></div><div className="mpx-preview-stack"><div className="mpx-texture-preview"><canvas ref={textureCanvasRef} width={512} height={512}/>{!textureMaps&&<span>Generate a material to preview</span>}</div><div className="mpx-maprow">{textureMaps?<><div><img src={textureMaps.albedo}/><span>ALBEDO / COLOR</span></div><div><img src={textureMaps.normal}/><span>TANGENT NORMAL</span></div><div><img src={textureMaps.roughness}/><span>ROUGHNESS</span></div></>:<p>Three physically based maps are generated together. No external texture package is required.</p>}</div></div></div></div>}
-        {tab==="Lighting Lab"&&<div className="mpx-lab"><div className="mpx-lab-intro"><span className="mpx-eyebrow">ENVIRONMENT LIGHTING</span><h3>HDRI Lighting Lab</h3><p>Build an equirectangular environment map, apply it as scene background and reflection environment, or save it as a reusable HDRI asset.</p></div><div className="mpx-lab-grid"><div className="mpx-panel"><label>Environment preset<select value={hdriPreset} onChange={e=>setHdriPreset(e.target.value)}>{["Studio","Sunset","Night"].map(v=><option key={v}>{v}</option>)}</select></label><button className="primary" onClick={generateEnvironment}>Generate 1024×512 environment</button><button disabled={!hdriData} onClick={()=>dispatchToModeler("forge3d:marketplace-apply-hdri",{name:hdriPreset+" Environment",dataUrl:hdriData})}>Apply to current scene</button><button disabled={!hdriData} onClick={saveEnvironment}>Save environment to library</button><p className="mpx-hint">Generated maps are 8-bit equirectangular environments; true HDR .hdr/.exr source import is not supported in this build.</p></div><div className="mpx-environment-preview">{hdriData?<img src={hdriData} alt="Generated equirectangular HDRI environment"/>:<div>Environment preview will appear here</div>}</div></div></div>}
+        {tab==="Lighting Lab"&&<div className="mpx-lab"><div className="mpx-lab-intro"><span className="mpx-eyebrow">ENVIRONMENT LIGHTING</span><h3>HDRI Lighting Lab</h3><p>Build an equirectangular environment map, apply it as scene background and reflection environment, or save it as a reusable HDRI asset.</p></div><div className="mpx-lab-grid"><div className="mpx-panel"><label>Environment preset<select value={hdriPreset} onChange={e=>setHdriPreset(e.target.value)}>{["Studio","Sunset","Night"].map(v=><option key={v}>{v}</option>)}</select></label><button className="primary" onClick={generateEnvironment}>Generate 1024×512 environment</button><button disabled={!hdriData} onClick={()=>dispatchToModeler("forge3d:marketplace-apply-hdri",{name:hdriPreset+" Environment",dataUrl:hdriData,environmentData:hdriEnvironmentData})}>Apply to current scene</button><button disabled={!hdriData} onClick={saveEnvironment}>Save environment to library</button><label className="mpx-filebutton">Import .HDR / .EXR<input type="file" accept=".hdr,.exr" onChange={e=>{const file=e.target.files?.[0];if(file)void importHdriFile(file);e.currentTarget.value="";}}/></label><p className="mpx-hint">Radiance HDR and OpenEXR files are imported as floating-point environment maps. Generated presets remain available as lightweight 8-bit maps.</p></div><div className="mpx-environment-preview">{hdriData?<img src={hdriData} alt="Generated equirectangular HDRI environment"/>:<div>Environment preview will appear here</div>}</div></div></div>}
         {tab==="Pack Manager"&&<div className="mpx-lab"><div className="mpx-lab-intro"><span className="mpx-eyebrow">LOCAL INSTALLATION & DEPENDENCIES</span><h3>Asset Pack Manager</h3><p>Install complete dependency graphs, export portable .forgeasset/.forgepack packages, import shared files, inspect versions and uninstall safely.</p></div><div className="mpx-toolsbar"><label className="mpx-filebutton">{assetFileBusy?"Importing…":"Import package"}<input type="file" accept=".forgeasset,.forgepack,.json" disabled={assetFileBusy} onChange={e=>{const file=e.target.files?.[0];if(file)void importPackageFile(file);e.currentTarget.value="";}}/></label><button onClick={()=>void checkUpdates()}>Check remote versions</button><button disabled={remoteBusy||!remoteRegistry||updateCount===0} onClick={()=>void updateAllFromRegistry()}>{remoteBusy?"Updating…":"Update all ("+updateCount+")"}</button><span>{updateCount} update(s) available</span></div><div className="mpx-install-list">{installedRows.map(({asset,version})=><div key={asset!.id}><div><strong>{asset!.name}</strong><small>Installed v{version} · Latest v{currentVersionFor(asset!)}</small></div><span className={compareVersions(currentVersionFor(asset!),version)>0?"update":"current"}>{compareVersions(currentVersionFor(asset!),version)>0?"UPDATE":"CURRENT"}</span><button onClick={()=>{const remote=remoteRegistry?.assets.find(entry=>entry.id===asset!.id);if(remote&&compareVersions(remote.version,version)>0)void downloadCommunityAsset(remote);else if(compareVersions(asset!.version,version)>0)installAsset(asset!);else uninstallAsset(asset!.id);}}>{compareVersions(currentVersionFor(asset!),version)>0?"Update":"Uninstall"}</button></div>)}{installedRows.length===0&&<div className="mpx-empty">No packages installed yet. Use “Install + dependencies” from the asset inspector.</div>}</div><p className="mpx-hint">Dependency installation is transactional at the manifest level: missing packages, dependency cycles, incompatible app versions and unrecognized licenses block the install.</p></div>}
         {tab==="Community"&&<div className="mpx-lab"><div className="mpx-lab-intro"><span className="mpx-eyebrow">DECENTRALIZED CREATOR NETWORK</span><h3>Community Marketplace</h3><p>Use a GitHub repository as a free public package registry. Browse and download packages, publish versioned creator assets and profiles, and distribute releases without a paid marketplace host.</p></div><div className="mpx-community-config"><label>Registry repository (owner/name)<input value={communityRepo} onChange={e=>setCommunityRepo(e.target.value)} placeholder="your-org/forge3d-assets"/></label><label>Branch<input value={communityBranch} onChange={e=>setCommunityBranch(e.target.value)} placeholder="main"/></label><label>GitHub token <input type="password" value={communityToken} onChange={e=>setCommunityToken(e.target.value)} placeholder="Fine-grained token · Contents read/write" autoComplete="off"/></label><div><button className="primary" disabled={remoteBusy} onClick={()=>void loadCommunity()}>{remoteBusy?"Syncing…":"Sync public registry"}</button><button disabled={remoteBusy||!selected} onClick={()=>void publishCommunityAsset()}>Publish selected creator asset</button></div><p>Token is held only in memory and is not saved to localStorage. Public repositories can be browsed without a token. Publishing requires a fine-grained GitHub token with Contents: read and write. Use a dedicated repository and least-privilege token.</p></div><div className="mpx-install-list">{remoteRegistry?.creators?.map(creator=><div key={creator.name}><div><strong>{creator.name}</strong><small>{creator.bio||"Community creator profile"}{creator.website?" · "+creator.website:""}</small></div><span>CREATOR</span></div>)}</div><div className="mpx-install-list">{remoteRegistry?.assets.map(entry=><div key={entry.id}><div><strong>{entry.name}</strong><small>{entry.author} · v{entry.version} · {entry.license}</small></div><span>{entry.category}</span><button disabled={remoteBusy} onClick={()=>void downloadCommunityAsset(entry)}>Download & install</button></div>)??<div className="mpx-empty">Connect a registry repository to load the shared community catalog.</div>}</div></div>}
         {tab==="Creator Studio"&&<div className="mpx-lab"><div className="mpx-lab-intro"><span className="mpx-eyebrow">CREATOR IDENTITY & PUBLISHING</span><h3>Creator Studio</h3><p>Manage a real creator profile, author a mesh asset, run quality checks and export a portable package or publish it to your GitHub community registry.</p></div><div className="mpx-lab-grid"><div className="mpx-panel"><h4>Creator profile</h4><label>Studio name<input value={profileName} onChange={e=>setProfileName(e.target.value)}/></label><label>Biography<textarea rows={3} value={profileBio} onChange={e=>setProfileBio(e.target.value)} placeholder="What do you create?"/></label><label>Website<input value={profileWebsite} onChange={e=>setProfileWebsite(e.target.value)} placeholder="https://…"/></label><label>Contact / social link<input value={profileContact} onChange={e=>setProfileContact(e.target.value)} placeholder="Public contact link"/></label><button onClick={()=>{updateStore({creator:{name:profileName.trim()||"My Studio",bio:profileBio,website:profileWebsite,contact:profileContact}});setMessage("Creator profile saved to this device.");}}>Save creator profile</button><hr/><h4>Publish a mesh asset</h4><label>Asset name<input value={creatorAssetName} onChange={e=>setCreatorAssetName(e.target.value)} placeholder="Modular sci-fi container"/></label><label>Description<textarea rows={2} value={creatorDescription} onChange={e=>setCreatorDescription(e.target.value)}/></label><label>Geometry<select value={creatorKind} onChange={e=>setCreatorKind(e.target.value as GeometryKind)}>{["cube","sphere","cylinder","plane","torus"].map(v=><option key={v}>{v}</option>)}</select></label><label>Base color<input type="color" value={creatorColor} onChange={e=>setCreatorColor(e.target.value)}/></label><label>Version<input value={creatorVersion} onChange={e=>setCreatorVersion(e.target.value)}/></label><label>License<select value={creatorLicense} onChange={e=>setCreatorLicense(e.target.value)}>{LICENSES.map(v=><option key={v}>{v}</option>)}</select></label><button className="primary" onClick={createCreatorAsset}>Build creator asset</button></div><div className="mpx-panel"><h4>Your creator catalog</h4><div className="mpx-install-list">{store.assets.filter(asset=>asset.author===store.creator.name).map(asset=><div key={asset.id}><div><strong>{asset.name}</strong><small>v{asset.version} · {asset.license}</small></div><button onClick={()=>{setSelectedId(asset.id);setTab("Asset Quality");}}>Quality check</button><button onClick={()=>exportPackage(asset)}>Export .forgeasset</button></div>)}</div><p className="mpx-hint">A .forgeasset package contains the real geometry and material maps, not just a marketplace card. A .forgepack adds dependency package metadata.</p></div></div></div>}
