@@ -7,13 +7,24 @@ interface EditorAreaProps {
   tab: EditorTab | null;
   onChange: (id: string, value: string) => void;
   onSave: (id: string) => void;
+  onSelectionChange?: (selectedCode: string, cursorOffset: number) => void;
 }
 
-export function EditorArea({ tab, onChange, onSave }: EditorAreaProps) {
+export function EditorArea({ tab, onChange, onSave, onSelectionChange }: EditorAreaProps) {
   const onMount: OnMount = (editor, monaco) => {
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
       if (tab) onSave(tab.id);
     });
+    const reportSelection = () => {
+      const model = editor.getModel();
+      const selection = editor.getSelection();
+      const position = editor.getPosition();
+      if (!model || !position) return;
+      onSelectionChange?.(model.getValueInRange(selection ?? undefined), model.getOffsetAt(position));
+    };
+    const selectionListener = editor.onDidChangeCursorSelection(reportSelection);
+    editor.onDidDispose(() => selectionListener.dispose());
+    reportSelection();
   };
 
   if (!tab) {
