@@ -150,7 +150,7 @@ export default function App() {
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-studio-bg text-studio-text">
       <TitleBar projectName={projectName} activeFileName={activeTab?.name ?? null} />
       <div className="flex min-h-0 flex-1">
-        <ActivityBar active={activityView} onSelect={setActivityView} onOpenSettings={() => {}} />
+        <ActivityBar active={activityView} onSelect={setActivityView} onOpenSettings={() => setActivityView("assistant")} />
         {activityView === "explorer" && (
           <Sidebar
             projectName={projectName}
