@@ -215,7 +215,7 @@ fn run_install(app: AppHandle, sdk_id: String, item: SdkPackage) {
         }
     }
 
-    let success = exit_status.map(|status| status.success()).unwrap_or(false);
+    let success = exit_status.as_ref().map(|status| status.success()).unwrap_or(false);
     if success {
         emit_progress(&app, &sdk_id, item.name, "Refreshing PATH", Some(100), Some("Installer completed. Refreshing this Studio process environment…".into()), false, None);
         match refresh_process_path() {
@@ -223,7 +223,7 @@ fn run_install(app: AppHandle, sdk_id: String, item: SdkPackage) {
             Err(error) => emit_progress(&app, &sdk_id, item.name, "Installed — PATH refresh warning", Some(100), Some(error), true, Some(true)),
         }
     } else {
-        let code = exit_status.and_then(|status| status.code()).map(|code| code.to_string()).unwrap_or_else(|| "unknown".into());
+        let code = exit_status.as_ref().and_then(|status| status.code()).map(|code| code.to_string()).unwrap_or_else(|| "unknown".into());
         emit_progress(&app, &sdk_id, item.name, "Failed", None, Some(format!("winget installation failed (exit code {code}). Check the diagnostic output above and Windows App Installer.")), true, Some(false));
     }
 }
