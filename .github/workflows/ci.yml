@@ -1,4 +1,4 @@
-name: CI
+name: Checker
 
 on:
   push:
@@ -37,7 +37,7 @@ jobs:
           workspaces: "src-tauri -> target"
 
       - name: Install frontend dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --no-audit --no-fund --silent
 
       # ---------------------------------------------------------------
       # "Check scripts": validate every script in the repo compiles /
@@ -47,7 +47,7 @@ jobs:
         run: npx tsc -b --force
 
       - name: Build frontend bundle (vite build)
-        run: npm run build
+        run: npm run build *>&1 | Tee-Object -FilePath "$env:APPDATA\logs"
 
       - name: Check Rust backend (cargo check)
         working-directory: src-tauri
@@ -55,7 +55,7 @@ jobs:
 
       - name: Lint Rust backend (clippy, deny warnings)
         working-directory: src-tauri
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --all-targets -- -D warnings && echo "passed"
 
       - name: Format Rust backend (cargo fmt)
         working-directory: src-tauri
