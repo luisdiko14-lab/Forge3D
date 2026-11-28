@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { Grid, OrbitControls, TransformControls } from "@react-three/drei";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
@@ -6,7 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import * as THREE from "three";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 
-type PrimitiveKind = "cube" | "sphere" | "cylinder" | "plane" | "imported";
+type PrimitiveKind = "cube" | "sphere" | "cylinder" | "plane" | "torus" | "imported";
 type TransformMode = "translate" | "rotate" | "scale";
 interface ModelObject {
   id: string;
@@ -78,7 +78,7 @@ function ModelMesh({
       scale={item.scale}
       onClick={(event) => { event.stopPropagation(); onSelect(); }}
     >
-      <meshStandardMaterial color={selected ? "#8da5ff" : "#7a8fe0"} metalness={0.28} roughness={0.38} wireframe={wireframe} />
+      <meshStandardMaterial color={selected ? "#8da5ff" : (item.color ?? "#7a8fe0")} metalness={item.metalness ?? 0.28} roughness={item.roughness ?? 0.38} wireframe={wireframe} />
     </mesh>
   );
   if (!selected) return mesh;
@@ -124,7 +124,7 @@ export function ModelerPanel() {
   const [mode, setMode] = useState<TransformMode>("translate");
   const [wireframe, setWireframe] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("Create a primitive or import an existing mesh.");
+  const [message, setMessage] = useState("Create a primitive or import an existing mesh.");\n\n  useEffect(() => {\n    const handleMarketplaceImport = (event: Event) => {\n      const detail = (event as CustomEvent<{ name: string; kind: Exclude<PrimitiveKind, "imported">; color?: string; roughness?: number; metalness?: number }>).detail;\n      if (!detail?.name || !detail.kind) return;\n      const data = geometryData(detail.kind);\n      const item: ModelObject = { id: crypto.randomUUID(), name: detail.name, kind: detail.kind, ...data, position: [0, 0.5, 0], rotation: [0, 0, 0], scale: [1, 1, 1], color: detail.color, roughness: detail.roughness, metalness: detail.metalness };\n      setObjects(current => [...current, item]);\n      setSelectedId(item.id);\n      setMessage("Added " + detail.name + " from the Asset Marketplace.");\n    };\n    window.addEventListener("forge3d:marketplace-import", handleMarketplaceImport);\n    return () => window.removeEventListener("forge3d:marketplace-import", handleMarketplaceImport);\n  }, []);
 
   const addPrimitive = (kind: Exclude<PrimitiveKind, "imported">) => {
     const data = geometryData(kind);
@@ -185,7 +185,7 @@ export function ModelerPanel() {
       if (extension === "glb") {
         const scene = new THREE.Scene();
         for (const item of objects) {
-          const mesh = new THREE.Mesh(createGeometry(item), new THREE.MeshStandardMaterial({ color: "#8da5ff", metalness: 0.2, roughness: 0.45 }));
+          const mesh = new THREE.Mesh(createGeometry(item), new THREE.MeshStandardMaterial({ color: item.color ?? "#8da5ff", metalness: item.metalness ?? 0.2, roughness: item.roughness ?? 0.45 }));
           mesh.position.set(...item.position);
           mesh.rotation.set(...item.rotation);
           mesh.scale.set(...item.scale);
@@ -269,7 +269,7 @@ export function ModelerPanel() {
           <div className="modeler-object-list">
             {objects.map((item) => (
               <button key={item.id} className={`modeler-object ${selectedId === item.id ? "selected" : ""}`} onClick={() => setSelectedId(item.id)}>
-                <span className="modeler-object-glyph">{item.kind === "cube" ? "□" : item.kind === "sphere" ? "○" : item.kind === "cylinder" ? "⬭" : item.kind === "plane" ? "▱" : "◇"}</span>
+                <span className="modeler-object-glyph">{item.kind === "cube" ? "□" : item.kind === "sphere" ? "○" : item.kind === "cylinder" ? "⬭" : item.kind === "plane" ? "▱" : item.kind === "torus" ? "◎" : "◇"}</span>
                 <span>{item.name}</span>
                 <span className="modeler-object-type">{item.kind}</span>
               </button>
