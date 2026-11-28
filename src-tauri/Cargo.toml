@@ -14,12 +14,30 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# Native desktop shell and plugins
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+
+# Integrated terminal (Windows ConPTY; native PTYs on other platforms)
 portable-pty = "0.8"
+
+# Shared IPC serialization and diagnostics
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "1"
+
+# 3D asset import / mesh serialization
+tobj = "4"
+gltf = { version = "1", features = ["import", "utils", "names"] }
+stl_io = "0.8"
+
+# Gemini REST client and secure OS credential storage
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+futures-util = "0.3"
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Environment"] }
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
