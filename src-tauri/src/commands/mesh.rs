@@ -16,7 +16,7 @@ pub struct MeshAsset {
 }
 
 fn load_obj(path: &Path) -> Result<MeshAsset, String> {
-    let (models, _) = tobj::load_obj(path, &tobj::LoadOptions::default())
+    let (models, _) = tobj::load_obj(path, &tobj::LoadOptions { triangulate: true, single_index: true, ..Default::default() })
         .map_err(|error| format!("OBJ import failed: {error}"))?;
     let mut vertices = Vec::new();
     let mut indices = Vec::new();
@@ -62,6 +62,7 @@ fn load_gltf(path: &Path) -> Result<MeshAsset, String> {
     let mut indices = Vec::new();
     for mesh in document.meshes() {
         for primitive in mesh.primitives() {
+            if primitive.mode() != gltf::mesh::Mode::Triangles { continue; }
             let reader = primitive.reader(|buffer| Some(&buffers[buffer.index()].0));
             let Some(positions) = reader.read_positions() else { continue };
             let base = vertices.len() as u32;
@@ -70,7 +71,7 @@ fn load_gltf(path: &Path) -> Result<MeshAsset, String> {
                 indices.extend(mesh_indices.into_u32().map(|index| base + index));
             } else {
                 let count = vertices.len() as u32 - base;
-                indices.extend(0..count);
+                indices.extend(base..base + count);
             }
         }
     }
