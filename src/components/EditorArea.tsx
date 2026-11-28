@@ -20,7 +20,7 @@ export function EditorArea({ tab, onChange, onSave, onSelectionChange }: EditorA
       const selection = editor.getSelection();
       const position = editor.getPosition();
       if (!model || !position) return;
-      onSelectionChange?.(model.getValueInRange(selection ?? undefined), model.getOffsetAt(position));
+      onSelectionChange?.(selection ? model.getValueInRange(selection) : "", model.getOffsetAt(position));
     };
     const selectionListener = editor.onDidChangeCursorSelection(reportSelection);
     editor.onDidDispose(() => selectionListener.dispose());
