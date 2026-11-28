@@ -17,6 +17,9 @@ interface ModelObject {
   position: [number, number, number];
   rotation: [number, number, number];
   scale: [number, number, number];
+  color?: string;
+  roughness?: number;
+  metalness?: number;
 }
 interface MeshAsset {
   name: string;
@@ -32,7 +35,9 @@ function geometryData(kind: Exclude<PrimitiveKind, "imported">): { vertices: num
       ? new THREE.SphereGeometry(0.65, 32, 20)
       : kind === "cylinder"
         ? new THREE.CylinderGeometry(0.55, 0.55, 1.2, 32)
-        : new THREE.PlaneGeometry(2, 2, 1, 1);
+        : kind === "torus"
+          ? new THREE.TorusGeometry(0.55, 0.2, 20, 48)
+          : new THREE.PlaneGeometry(2, 2, 1, 1);
   const position = geometry.getAttribute("position");
   const vertices = Array.from({ length: position.count }, (_, i) => [
     position.getX(i), position.getY(i), position.getZ(i),
@@ -124,7 +129,9 @@ export function ModelerPanel() {
   const [mode, setMode] = useState<TransformMode>("translate");
   const [wireframe, setWireframe] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("Create a primitive or import an existing mesh.");\n\n  useEffect(() => {\n    const handleMarketplaceImport = (event: Event) => {\n      const detail = (event as CustomEvent<{ name: string; kind: Exclude<PrimitiveKind, "imported">; color?: string; roughness?: number; metalness?: number }>).detail;\n      if (!detail?.name || !detail.kind) return;\n      const data = geometryData(detail.kind);\n      const item: ModelObject = { id: crypto.randomUUID(), name: detail.name, kind: detail.kind, ...data, position: [0, 0.5, 0], rotation: [0, 0, 0], scale: [1, 1, 1], color: detail.color, roughness: detail.roughness, metalness: detail.metalness };\n      setObjects(current => [...current, item]);\n      setSelectedId(item.id);\n      setMessage("Added " + detail.name + " from the Asset Marketplace.");\n    };\n    window.addEventListener("forge3d:marketplace-import", handleMarketplaceImport);\n    return () => window.removeEventListener("forge3d:marketplace-import", handleMarketplaceImport);\n  }, []);
+  const [message, setMessage] = useState("Create a primitive or import an existing mesh.");
+
+  useEffect(() => {\n    const handleMarketplaceImport = (event: Event) => {\n      const detail = (event as CustomEvent<{ name: string; kind: Exclude<PrimitiveKind, "imported">; color?: string; roughness?: number; metalness?: number }>).detail;\n      if (!detail?.name || !detail.kind) return;\n      const data = geometryData(detail.kind);\n      const item: ModelObject = { id: crypto.randomUUID(), name: detail.name, kind: detail.kind, ...data, position: [0, 0.5, 0], rotation: [0, 0, 0], scale: [1, 1, 1], color: detail.color, roughness: detail.roughness, metalness: detail.metalness };\n      setObjects(current => [...current, item]);\n      setSelectedId(item.id);\n      setMessage("Added " + detail.name + " from the Asset Marketplace.");\n    };\n    window.addEventListener("forge3d:marketplace-import", handleMarketplaceImport);\n    return () => window.removeEventListener("forge3d:marketplace-import", handleMarketplaceImport);\n  }, []);
 
   const addPrimitive = (kind: Exclude<PrimitiveKind, "imported">) => {
     const data = geometryData(kind);
@@ -136,6 +143,7 @@ export function ModelerPanel() {
       position: [objects.length * 0.35, 0.5, 0],
       rotation: [0, 0, 0],
       scale: [1, 1, 1],
+      color: "#7a8fe0", roughness: 0.38, metalness: 0.28,
     };
     setObjects((current) => [...current, item]);
     setSelectedId(item.id);
