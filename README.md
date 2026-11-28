@@ -77,6 +77,7 @@ Forge3D/
 │   │   ├── EditorArea.tsx             # Monaco host + Markdown split preview
 │   │   ├── MarkdownPreview.tsx        # Live rendered Markdown pane
 │   │   ├── StatusBar.tsx              # Language / line count / dirty state
+│   │   ├── TerminalPanel.tsx          # xterm.js sessions, shell tabs and resize
 │   │   └── icons.tsx                  # Inline SVG icon set
 │   ├── hooks/
 │   │   └── useWorkspaceApi.ts         # Typed wrappers over Tauri commands
