@@ -163,6 +163,8 @@ export function TerminalPanel({ cwd, onClose }: TerminalPanelProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const startedRef = useRef(false);
+  const tabsRef = useRef<TerminalTab[]>([]);
+  tabsRef.current = tabs;
 
   const createTerminal = useCallback(async (shell: Shell) => {
     setCreating(true);
@@ -187,6 +189,12 @@ export function TerminalPanel({ cwd, onClose }: TerminalPanelProps) {
       setCreating(false);
     }
   }, [cwd]);
+
+  useEffect(() => () => {
+    for (const tab of tabsRef.current) {
+      void invoke("close_terminal", { sessionId: tab.sessionId }).catch(() => undefined);
+    }
+  }, []);
 
   useEffect(() => {
     if (startedRef.current) return;
