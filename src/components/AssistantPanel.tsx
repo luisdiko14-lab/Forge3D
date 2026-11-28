@@ -109,6 +109,8 @@ export function AssistantPanel({ selectedCode, onInsertCode }: AssistantPanelPro
   const send = async (override?: string) => {
     const text = (override ?? input).trim();
     if (!text || sending || !hasKey) return;
+    const history = messages.slice(-16).map((message) => `${message.role === "user" ? "User" : "Assistant"}:\n${message.text}`).join("\n\n");
+    const fullPrompt = history ? `${history}\n\nUser:\n${text}\n\nAssistant:` : text;
     const requestId = crypto.randomUUID();
     activeRequest.current = requestId;
     setSending(true);
@@ -120,7 +122,7 @@ export function AssistantPanel({ selectedCode, onInsertCode }: AssistantPanelPro
       { id: requestId, role: "assistant", text: "" },
     ]);
     try {
-      await invoke("gemini_chat", { requestId, model, prompt: text });
+      await invoke("gemini_chat", { requestId, model, prompt: fullPrompt });
     } catch (error) {
       setNotice(String(error));
       setSending(false);
