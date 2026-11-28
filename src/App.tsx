@@ -6,6 +6,7 @@ import { TabBar } from "@/components/TabBar";
 import { EditorArea } from "@/components/EditorArea";
 import { StatusBar } from "@/components/StatusBar";
 import { TerminalPanel } from "@/components/TerminalPanel";
+import { ExtensionsPanel } from "@/components/ExtensionsPanel";
 import { pickFolder, readDirTree, readTextFile, writeTextFile } from "@/hooks/useWorkspaceApi";
 import type { EditorTab, FsEntry } from "@/types/workspace";
 import { languageForPath } from "@/types/workspace";
@@ -148,7 +149,8 @@ export default function App() {
             onOpenFile={handleOpenFile}
           />
         )}
-        <main className="flex min-w-0 flex-1 flex-col">
+        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          {activityView === "extensions" ? <ExtensionsPanel /> : <>
           <div className="flex min-h-0 items-center border-b border-studio-border">
             <div className="min-w-0 flex-1">
               <TabBar tabs={tabs} activeTabId={activeTabId} onSelect={setActiveTabId} onClose={handleCloseTab} />
@@ -166,6 +168,7 @@ export default function App() {
             <EditorArea tab={activeTab} onChange={handleChange} onSave={handleSave} />
           </div>
           {isTerminalOpen && <TerminalPanel cwd={root?.path ?? null} onClose={() => setIsTerminalOpen(false)} />}
+          </>}
         </main>
       </div>
       <StatusBar tab={activeTab} />
