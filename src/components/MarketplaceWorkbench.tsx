@@ -455,7 +455,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
     if(asset.category==="Textures"&&asset.textureDataUrl&&!asset.textureDataUrl.startsWith("data:image/"))throw new Error("Texture map payload is not an image data URL.");
     if(asset.environmentData){
       const env=asset.environmentData;
-      if(asset.category!=="HDRI"||!Number.isInteger(env.width)||!Number.isInteger(env.height)||env.width<1||env.height<1||env.width*env.height>16_777_216||typeof env.data!=="string")throw new Error("HDR environment dimensions or payload are invalid.");
+      if(asset.category!=="HDRI"||!Number.isInteger(env.width)||!Number.isInteger(env.height)||env.width<1||env.height<1||env.width*env.height>8_388_608||typeof env.data!=="string")throw new Error("HDR environment dimensions or payload are invalid.");
       const decoded=decodeFloat32(env.data);
       if(decoded.length!==env.width*env.height*4)throw new Error("HDR environment must contain four floating-point channels per pixel.");
     }
@@ -547,7 +547,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
       const parsed=extension==="hdr"?new RGBELoader().setDataType(THREE.FloatType).parse(buffer):extension==="exr"?new EXRLoader().setDataType(THREE.FloatType).parse(buffer):null;
       if(!parsed)throw new Error("Choose a Radiance .hdr or OpenEXR .exr file.");
       const width=parsed.width,height=parsed.height;
-      if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>16_777_216)throw new Error("Environment dimensions are invalid or exceed the 16-megapixel safety limit.");
+      if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>8_388_608)throw new Error("Environment dimensions are invalid or exceed the 16-megapixel safety limit.");
       const source=parsed.data as Float32Array;
       if(!(source instanceof Float32Array))throw new Error("The HDR decoder did not return 32-bit floating-point pixels.");
       const pixels=width*height;
@@ -555,6 +555,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
       if(source.length===pixels*4)rgba=source;
       else if(source.length===pixels*3){rgba=new Float32Array(pixels*4);for(let i=0;i<pixels;i++){rgba[i*4]=source[i*3];rgba[i*4+1]=source[i*3+1];rgba[i*4+2]=source[i*3+2];rgba[i*4+3]=1;}}
       else throw new Error("Unsupported HDR channel layout: expected RGB or RGBA pixels.");
+      for(let i=0;i<rgba.length;i++)if(!Number.isFinite(rgba[i]))rgba[i]=i%4===3?1:0;
       const environmentData={width,height,data:encodeFloat32(rgba)};
       const preview=environmentThumbnail(rgba,width,height);
       setHdriEnvironmentData(environmentData);setHdriData(preview);
