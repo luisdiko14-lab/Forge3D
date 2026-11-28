@@ -101,7 +101,8 @@ export function MarketplacePanel({ onOpenModeler }: { onOpenModeler: () => void 
   const [creatorLicense, setCreatorLicense] = useState("CC0 · Public domain");
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiAnswer, setAiAnswer] = useState("");
-  const [collectionName, setCollectionName] = useState("");\n  const [activeCollection, setActiveCollection] = useState("My Collection");
+  const [collectionName, setCollectionName] = useState("");
+  const [activeCollection, setActiveCollection] = useState("My Collection");
   const [batchBusy, setBatchBusy] = useState(false);
 
   useEffect(() => saveStored(stored), [stored]);
@@ -122,6 +123,7 @@ export function MarketplacePanel({ onOpenModeler }: { onOpenModeler: () => void 
   const toggleFavorite = (id: string) => updateStored({ favorites: stored.favorites.includes(id) ? stored.favorites.filter(item => item !== id) : [...stored.favorites, id] });
 
   const importAsset = (asset: Asset) => {
+    updateStored({ versions: { ...stored.versions, [asset.id]: asset.version } });
     onOpenModeler();
     window.setTimeout(() => {
       window.dispatchEvent(new CustomEvent("forge3d:marketplace-import", { detail: { name: asset.name, kind: asset.shape, color: asset.color, roughness: asset.roughness, metalness: asset.metalness } }));
@@ -132,6 +134,9 @@ export function MarketplacePanel({ onOpenModeler }: { onOpenModeler: () => void 
   const installPack = (asset: Asset) => {
     const missing = asset.dependencies.filter(id => !assets.some(item => item.id === id));
     if (missing.length) { setMessage("Cannot install pack: missing dependencies " + missing.join(", ") + "."); return; }
+    const installedVersions: Record<string, string> = { ...stored.versions, [asset.id]: asset.version };
+    asset.dependencies.forEach(id => { const dependency = assets.find(item => item.id === id); if (dependency) installedVersions[id] = dependency.version; });
+    updateStored({ versions: installedVersions });
     onOpenModeler();
     window.setTimeout(() => {
       asset.dependencies.forEach(id => {
@@ -183,11 +188,19 @@ export function MarketplacePanel({ onOpenModeler }: { onOpenModeler: () => void 
   const addCollection = () => {
     const name = collectionName.trim();
     if (!name) return;
-    if (!stored.collections.includes(name)) updateStored({ collections:[...stored.collections,name] });
+    if (!stored.collections.includes(name)) updateStored({ collections: [...stored.collections, name] });
+    setActiveCollection(name);
     setCollectionName("");
   };
 
-  const saveSelectedToCollection = () => {\n    if (!selected) return;\n    const current = stored.collectionAssets[activeCollection] ?? [];\n    updateStored({ collectionAssets: { ...stored.collectionAssets, [activeCollection]: current.includes(selected.id) ? current : [...current, selected.id] } });\n    setMessage("Saved " + selected.name + " to " + activeCollection + ".");\n  };\n\n  const renderCard = (asset: Asset) => (
+  const saveSelectedToCollection = () => {
+    if (!selected) return;
+    const current = stored.collectionAssets[activeCollection] ?? [];
+    updateStored({ collectionAssets: { ...stored.collectionAssets, [activeCollection]: current.includes(selected.id) ? current : [...current, selected.id] } });
+    setMessage("Saved " + selected.name + " to " + activeCollection + ".");
+  };
+
+  const renderCard = (asset: Asset) => (
     <article className={`market-card ${selectedId === asset.id ? "market-card-selected" : ""}`} key={asset.id} draggable onDragStart={event => { event.dataTransfer.setData("application/x-forge3d-asset", JSON.stringify({ name: asset.name, kind: asset.shape, color: asset.color, roughness: asset.roughness, metalness: asset.metalness })); event.dataTransfer.effectAllowed = "copy"; }} onClick={() => setSelectedId(asset.id)}>
       <div className="market-card-art"><div className="market-thumb-art" style={{ background: "radial-gradient(circle at 48% 35%, " + asset.color + "66, #111827 72%)" }}><span>{asset.category === "Materials" ? "◉" : asset.category === "HDRI" ? "☼" : asset.category === "Textures" ? "▧" : asset.category === "Packs" ? "▦" : "◇"}</span></div><span className="market-free">FREE</span><button className={`market-heart ${stored.favorites.includes(asset.id) ? "is-favorite" : ""}`} aria-label="Toggle favorite" onClick={event => { event.stopPropagation(); toggleFavorite(asset.id); }}>{stored.favorites.includes(asset.id) ? "♥" : "♡"}</button></div>
       <div className="market-card-body"><div className="market-card-meta"><span>{asset.category}</span><span>★ {asset.rating.toFixed(1)} {stored.versions[asset.id] && stored.versions[asset.id] !== asset.version ? "· UPDATE" : ""}</span></div><strong>{asset.name}</strong><small>by {asset.author}</small><div className="market-card-footer"><span>{asset.size}</span><button onClick={event => { event.stopPropagation(); asset.category === "Packs" || asset.category === "Templates" ? installPack(asset) : importAsset(asset); }}>{asset.category === "Packs" || asset.category === "Templates" ? "Install pack" : "Add to scene"}</button></div></div>
