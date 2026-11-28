@@ -544,7 +544,7 @@ export function MarketplaceWorkbench({ onOpenModeler }: { onOpenModeler: () => v
     try{
       const buffer=await file.arrayBuffer();
       const extension=file.name.split(".").pop()?.toLowerCase();
-      const parsed=extension==="hdr"?new RGBELoader().parse(buffer):extension==="exr"?new EXRLoader().setDataType(THREE.FloatType).parse(buffer):null;
+      const parsed=extension==="hdr"?new RGBELoader().setDataType(THREE.FloatType).parse(buffer):extension==="exr"?new EXRLoader().setDataType(THREE.FloatType).parse(buffer):null;
       if(!parsed)throw new Error("Choose a Radiance .hdr or OpenEXR .exr file.");
       const width=parsed.width,height=parsed.height;
       if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>16_777_216)throw new Error("Environment dimensions are invalid or exceed the 16-megapixel safety limit.");
